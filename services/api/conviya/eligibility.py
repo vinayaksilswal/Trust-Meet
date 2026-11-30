@@ -102,4 +102,10 @@ async def check_age(payload: BirthDate, user: CurrentUser, db: Db):
         index_elements=[Eligibility.user_id], set_=result,
     ))
     await db.commit()
+    if is_adult:
+        from .referrals import reward  # Imported here: referrals depends on this module.
+        if prior:
+            await db.refresh(prior)  # The upsert above bypassed the cached row.
+        if await reward(db, user):
+            await db.commit()
     return {"eligible": is_adult}

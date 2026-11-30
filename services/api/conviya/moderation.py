@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from .communities_models import Community, CommunityPost, ContentReport, PostComment
 from .conversations import current_call, finish, lock_transitions
 from .identity import CurrentUser, Db
 from .models import (AccountSuspension, AgeVerificationSession, Conversation, LoginSession, ModerationAction, Report,
@@ -72,7 +73,8 @@ Moderator = Annotated[User, Depends(require_moderator)]
 
 
 class Decision(BaseModel):
-    action: Literal["dismiss", "suspend"]
+    # "remove" takes down a reported post or comment without suspending its author.
+    action: Literal["dismiss", "remove", "suspend"]
     note: Note = ""
 
 
@@ -109,10 +111,13 @@ async def target_for(db: AsyncSession, user_id: UUID, moderator: User) -> User:
 async def overview(moderator: Moderator, db: Db):
     open_reports = await db.scalar(select(func.count()).select_from(Report).where(Report.state == "open"))
     open_room_reports = await db.scalar(select(func.count()).select_from(RoomReport).where(RoomReport.state == "open"))
+    open_content = await db.scalar(select(func.count()).select_from(ContentReport).where(ContentReport.state == "open"))
     urgent = await db.scalar(select(func.count()).select_from(Report).where(Report.state == "open", Report.category.in_(URGENT)))
+    urgent += await db.scalar(select(func.count()).select_from(ContentReport).where(
+        ContentReport.state == "open", ContentReport.category.in_(URGENT)))
     since = now() - timedelta(hours=24)
     return {
-        "open_reports": open_reports + open_room_reports, "urgent_reports": urgent,
+        "open_reports": open_reports + open_room_reports + open_content, "urgent_reports": urgent,
         "suspended_accounts": await db.scalar(select(func.count()).select_from(User).where(User.status == "suspended")),
         "active_calls": await db.scalar(select(func.count()).select_from(Conversation).where(Conversation.state == "active",
                                                                                             Conversation.expires_at > now())),
@@ -158,7 +163,56 @@ async def reports(moderator: Moderator, db: Db, state: Literal["open", "closed"]
         "reporter": person(reporter_user), "subject": person(host), "subject_reporters": None,
         "urgent": row.category in URGENT,
     } for row, room, host, reporter_user in room_rows]
+
+    author, by = aliased(User), aliased(User)
+    content_rows = (await db.execute(
+        select(ContentReport, author, by).join(author, author.id == ContentReport.author_id)
+        .join(by, by.id == ContentReport.reporter_id)
+        .where(ContentReport.state.in_(states))
+        .order_by(ContentReport.category.in_(URGENT).desc() if state == "open" else ContentReport.created_at.desc(),
+                  ContentReport.created_at)
+        .limit(limit)
+    )).all()
+    for row, writer, reporter_user in content_rows:
+        text, community = await reported_content(db, row)
+        items.append({
+            "ref": report_ref("content", row.id), "kind": row.kind, "category": row.category, "state": row.state,
+            "created_at": row.created_at, "reviewed_at": row.reviewed_at, "community": community, "content": text,
+            "reporter": person(reporter_user), "subject": person(writer), "subject_reporters": None,
+            "urgent": row.category in URGENT,
+        })
+    if state == "open":
+        items.sort(key=lambda item: not item["urgent"])
     return {"reports": items}
+
+
+async def reported_content(db: AsyncSession, report: ContentReport) -> tuple[str, str | None]:
+    if report.kind == "post":
+        row = (await db.execute(select(CommunityPost, Community.name).join(Community).where(
+            CommunityPost.id == report.target_id))).first()
+        return ((row[0].title + (": " + row[0].body if row[0].body else ""))[:600], row[1]) if row else ("", None)
+    row = (await db.execute(select(PostComment, Community.name).join(CommunityPost, CommunityPost.id == PostComment.post_id)
+                            .join(Community, Community.id == CommunityPost.community_id)
+                            .where(PostComment.id == report.target_id))).first()
+    return (row[0].body[:600], row[1]) if row else ("", None)
+
+
+async def take_down(db: AsyncSession, report: ContentReport, moderator: User):
+    model = CommunityPost if report.kind == "post" else PostComment
+    item = await db.get(model, report.target_id, with_for_update=True)
+    if item and item.removed_at is None:
+        item.removed_at, item.removed_by = now(), moderator.id
+        if report.kind == "post":
+            await db.execute(update(Community).where(Community.id == item.community_id)
+                             .values(post_count=func.greatest(Community.post_count - 1, 0)))
+        else:
+            await db.execute(update(CommunityPost).where(CommunityPost.id == item.post_id)
+                             .values(comment_count=func.greatest(CommunityPost.comment_count - 1, 0)))
+    # Every open report about the same item is resolved together.
+    await db.execute(update(ContentReport).where(
+        ContentReport.kind == report.kind, ContentReport.target_id == report.target_id, ContentReport.state == "open",
+        ContentReport.id != report.id,
+    ).values(state="actioned", reviewed_by=moderator.id, reviewed_at=now()))
 
 
 @router.post("/reports/{ref}")
@@ -172,6 +226,9 @@ async def decide(ref: Annotated[str, StringConstraints(max_length=90)], payload:
     if kind == "conversation" and len(ids) == 1:
         report = await db.get(Report, ids[0], with_for_update=True)
         subject_id = report.subject_id if report else None
+    elif kind == "content" and len(ids) == 1:
+        report = await db.get(ContentReport, ids[0], with_for_update=True)
+        subject_id = report.author_id if report else None
     elif kind == "room" and len(ids) == 2:
         report = await db.get(RoomReport, tuple(ids), with_for_update=True)
         room = await db.get(PrivateRoom, ids[0]) if report else None
@@ -182,6 +239,10 @@ async def decide(ref: Annotated[str, StringConstraints(max_length=90)], payload:
         raise HTTPException(404, "Report not found.")
     if report.state != "open":
         raise HTTPException(409, "This report was already reviewed.")
+    if payload.action == "remove" and kind != "content":
+        raise HTTPException(422, "Only posts and comments can be removed.")
+    if kind == "content" and payload.action in {"remove", "suspend"}:
+        await take_down(db, report, moderator)
     if payload.action == "suspend":
         target = await target_for(db, subject_id, moderator)
         if target.status != "suspended":
@@ -192,7 +253,9 @@ async def decide(ref: Annotated[str, StringConstraints(max_length=90)], payload:
         await db.execute(update(RoomReport).where(
             RoomReport.state == "open", RoomReport.room_id.in_(select(PrivateRoom.id).where(PrivateRoom.owner_id == subject_id))
         ).values(**closed))
-    report.state = "actioned" if payload.action == "suspend" else "dismissed"
+        await db.execute(update(ContentReport).where(ContentReport.author_id == subject_id, ContentReport.state == "open")
+                         .values(**closed))
+    report.state = "dismissed" if payload.action == "dismiss" else "actioned"
     report.reviewed_by, report.reviewed_at = moderator.id, now()
     await record(db, moderator, payload.action, subject_id, ref, payload.note)
     await db.commit()

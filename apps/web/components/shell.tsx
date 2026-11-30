@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, BadgeCheck, Compass, Crown, Gavel, LockKeyhole, Menu, MessageCircle, ShieldCheck, X, Shuffle } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Compass, Crown, Gavel, LockKeyhole, Menu, MessageCircle, ShieldCheck, X, Shuffle, UsersRound } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useAccount } from "@/lib/client";
 import { legalLinks } from "@/lib/pages";
 import { site } from "@/lib/site";
 import { ConsentBanner } from "./ads";
+import { ReferralClaimer } from "./referrals";
 import { OnlineBadge } from "@/lib/presence";
 
 export const modules = [
   { slug: "connect", title: "Random Connect", description: "Meet someone new in a one-to-one conversation over video, voice, or text.", icon: Shuffle, theme: "green", action: "Start a conversation", live: true },
+  { slug: "communities", title: "Communities", description: "Join groups of like-minded people. Post, go live in lounges and meet members one-to-one.", icon: UsersRound, theme: "violet", action: "Find your people", live: true },
   { slug: "private-rooms", title: "Private Rooms", description: "Make space for focused conversations with people you invite.", icon: LockKeyhole, theme: "blue", action: "Explore rooms", live: true },
   { slug: "experts", title: "Expert Sessions", description: "Paid one-to-one video consultations with verified experts in wellness, healthcare, business and more.", icon: BadgeCheck, theme: "gold", action: "Explore experts", live: false },
 ] as const;
@@ -41,7 +43,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <nav aria-label="Main navigation">
         <span className="nav-label">WORKSPACE</span>
         {links.map(({ href, name, icon: Icon }) => <Link key={href} href={href}
-          onClick={() => setOpen(false)} aria-current={path === href ? "page" : undefined}>
+          onClick={() => setOpen(false)} aria-current={path === href || (href === "/communities" && path.startsWith("/c/")) ? "page" : undefined}>
           <Icon size={18} strokeWidth={1.8} />{name}
         </Link>)}
         <span className="nav-label nav-label-spaced">COMING SOON</span>
@@ -65,7 +67,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="topbar-left">
           <button className="icon-button mobile-only" aria-label="Open menu" aria-expanded={open} aria-controls="navigation" onClick={() => setOpen(!open)}><Menu size={22} /></button>
           {studio ? <Brand /> : <>
-            <span className="desktop-only">{path === "/" ? "Home" : (links.find(link => link.href === path)?.name ?? upcoming.find(({ slug }) => "/" + slug === path)?.title ?? "Trust Meet")}</span>
+            <span className="desktop-only">{path === "/" ? "Home" : (links.find(link => link.href === path || (link.href === "/communities" && path.startsWith("/c/")))?.name ?? upcoming.find(({ slug }) => "/" + slug === path)?.title ?? "Trust Meet")}</span>
             <div className="mobile-only"><Brand /></div>
           </>}
         </div>
@@ -85,12 +87,13 @@ export function Shell({ children }: { children: ReactNode }) {
       <main id="main" className="main-content">{children}</main>
       {!studio && <footer className="site-footer">
         <div className="footer-brand"><Brand /><p>{site.tagline} Random video, voice and text chat for adults in India.</p></div>
-        <nav aria-label="Product"><strong>Product</strong><Link href="/connect">Random Connect</Link><Link href="/private-rooms">Private Rooms</Link><Link href="/pricing">Plans</Link></nav>
+        <nav aria-label="Product"><strong>Product</strong><Link href="/connect">Random Connect</Link><Link href="/communities">Communities</Link><Link href="/private-rooms">Private Rooms</Link><Link href="/pricing">Plans</Link></nav>
         <nav aria-label="Company"><strong>Company</strong><Link href="/about">About</Link><Link href="/safety">Safety Center</Link><Link href="/guidelines">Community Guidelines</Link></nav>
         <nav aria-label="Legal"><strong>Legal</strong>{legalLinks.filter(link => link.href !== "/guidelines").map(link => <Link key={link.href} href={link.href}>{link.label}</Link>)}</nav>
         <p className="footer-base">© {new Date().getFullYear()} {site.operator.legalName}. For adults 18+ only. Emergency in India: 112 · Cybercrime: 1930</p>
       </footer>}
       <ConsentBanner />
+      <ReferralClaimer />
     </div>
   </div>;
 }

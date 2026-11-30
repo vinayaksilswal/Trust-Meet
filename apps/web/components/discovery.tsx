@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ArrowRight, BadgeCheck, Ban, Flag, Globe2, Lock, MessageCircle, Mic, ShieldCheck, Shuffle, Sparkles, UserRound, Video, Zap } from "lucide-react";
 import type { Mode } from "@conviya/contracts";
 import { AdSlot } from "./ads";
+import { PopularCommunities } from "./communities";
 import { modules } from "./shell";
 import { useAccount } from "@/lib/client";
 import { formatCount, useOnline } from "@/lib/presence";
@@ -64,6 +65,7 @@ const faqs = [
   { q: "Is Trust Meet free?", a: "Yes. Random video, voice and text chat and Private Rooms are free. Plus is an optional monthly plan that removes ads." },
   { q: "How is this different from other random chat sites?", a: "Every user completes an 18+ date-of-birth check, cameras only turn on after both people accept, and blocks and reports work in every call." },
   { q: "Do I need to download an app?", a: "No. Trust Meet works in Chrome, Safari, Edge and Firefox on phones and computers." },
+  { q: "What are Communities?", a: "Communities are groups for people who share an interest, from cricket and coding to UPSC prep. Members post and discuss, go live together in voice and video lounges, and can get matched one-to-one with other members." },
   { q: "Can I choose who I talk to?", a: "You can match by language and up to five interests. People who share more interests with you are matched first." },
   { q: "What happens when I report someone?", a: "The conversation ends for you, the report goes to our moderation team, and repeat or serious violations lead to a ban." },
 ];
@@ -80,6 +82,8 @@ export function Discovery() {
         </li>)}
       </ol>
     </section>
+
+    <PopularCommunities />
 
     <section className="band" aria-labelledby="explore-title">
       <div className="section-heading"><span className="eyebrow">Explore</span><h2 id="explore-title">More ways to connect</h2><p>Choose a space that fits the conversation you want.</p></div>

@@ -10,8 +10,9 @@ import { api, errorMessage, useAccount } from "@/lib/client";
 
 const person = z.object({ id: z.uuid(), name: z.string(), email: z.string(), status: z.string(), created_at: z.string() });
 const report = z.object({
-  ref: z.string(), kind: z.enum(["conversation", "room"]), category: z.string(), state: z.string(),
+  ref: z.string(), kind: z.enum(["conversation", "room", "post", "comment"]), category: z.string(), state: z.string(),
   created_at: z.string(), reviewed_at: z.string().nullable(), room: z.string().optional(),
+  community: z.string().nullable().optional(), content: z.string().optional(),
   reporter: person, subject: person, subject_reporters: z.number().nullable(), urgent: z.boolean(),
 });
 const overview = z.object({
@@ -73,21 +74,29 @@ function Reports({ state }: { state: "open" | "closed" }) {
   return <ul className="mod-list">{list.data.reports.map(item => <ReportRow key={item.ref} item={item} open={state === "open"} />)}</ul>;
 }
 
+function where(item: Report) {
+  if (item.kind === "room") return `Private room “${item.room}”`;
+  if (item.kind === "post" || item.kind === "comment") return `Community ${item.kind}${item.community ? ` in ${item.community}` : ""}`;
+  return "Random chat";
+}
+
 function ReportRow({ item, open }: { item: Report; open: boolean }) {
   const client = useQueryClient();
   const [note, setNote] = useState("");
+  const content = item.kind === "post" || item.kind === "comment";
   const decide = useMutation({
-    mutationFn: (choice: "dismiss" | "suspend") => api(`/moderation/reports/${encodeURIComponent(item.ref)}`, z.object({ state: z.string() }), { action: choice, note }),
+    mutationFn: (choice: "dismiss" | "remove" | "suspend") => api(`/moderation/reports/${encodeURIComponent(item.ref)}`, z.object({ state: z.string() }), { action: choice, note }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["moderation"] }),
   });
   return <li className={"mod-card" + (item.urgent ? " mod-card-urgent" : "")}>
     <div className="mod-card-head">
       <span className={"mod-badge" + (item.urgent ? " mod-badge-urgent" : "")}>{item.urgent && <AlertTriangle size={13} />}{labels[item.category] ?? item.category}</span>
-      <span className="mod-meta">{item.kind === "room" ? `Private room “${item.room}”` : "Random chat"} · {when(item.created_at)}</span>
-      {!open && <span className="mod-meta">{item.state === "actioned" ? "Suspended" : "Dismissed"}{item.reviewed_at && ` · ${when(item.reviewed_at)}`}</span>}
+      <span className="mod-meta">{where(item)} · {when(item.created_at)}</span>
+      {!open && <span className="mod-meta">{item.state === "actioned" ? (content ? "Actioned" : "Suspended") : "Dismissed"}{item.reviewed_at && ` · ${when(item.reviewed_at)}`}</span>}
     </div>
+    {content && <blockquote className="mod-content">{item.content || "This content was already removed."}</blockquote>}
     <div className="mod-people">
-      <div><span className="mod-role">{item.kind === "room" ? "Room host" : "Reported"}</span>
+      <div><span className="mod-role">{item.kind === "room" ? "Room host" : content ? "Author" : "Reported"}</span>
         <strong>{item.subject.name}</strong><small>{item.subject.email}</small>
         {item.subject.status === "suspended" && <span className="mod-status">Suspended</span>}
         {item.subject_reporters && item.subject_reporters > 1 && <span className="mod-count">Reported by {item.subject_reporters} people</span>}</div>
@@ -96,6 +105,7 @@ function ReportRow({ item, open }: { item: Report; open: boolean }) {
     {open && <div className="mod-actions">
       <input aria-label="Decision note" placeholder="Note for the audit log (optional)" maxLength={500} value={note} onChange={event => setNote(event.target.value)} />
       <button className="button button-outline" disabled={decide.isPending} onClick={() => decide.mutate("dismiss")}>Dismiss</button>
+      {content && <button className="button button-outline" disabled={decide.isPending} onClick={() => decide.mutate("remove")}>Remove {item.kind}</button>}
       <button className="button button-danger" disabled={decide.isPending || item.subject.status === "suspended"}
         onClick={() => { if (window.confirm(`Suspend ${item.subject.name}? They are signed out and removed from calls now.`)) decide.mutate("suspend"); }}>
         <UserX size={16} /> Suspend</button>

@@ -14,6 +14,7 @@ from .config import settings
 from .conversations import EligibleUser, Mode, activate, blocked, current_call, describe, lock_transitions, release_expired
 from .eligibility import eligible
 from .identity import CurrentUser, Db, cookie_name
+from .communities_models import Community, CommunityMember
 from .models import Conversation, LoginSession, Participant, User
 from .entitlements import premium_until
 from .runtime import cache, client_country, digest, now, throttle
@@ -79,6 +80,8 @@ class Search(SearchKey):
     interests: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]] = Field(
         default_factory=list, max_length=5,
     )
+    # Match only with other members of this community.
+    community: Annotated[str, StringConstraints(pattern=r"^([a-z0-9][a-z0-9-]{1,30}[a-z0-9])?$")] = ""
 
 
 async def delete_entry(user_id: UUID, key: SearchKey):
@@ -141,7 +144,7 @@ async def queued_candidates(user_id: UUID, own):
     payloads = await cache.mget([PREFIX + value for value in ids])
     candidates = [(UUID(value), json.loads(payload)) for value, payload in zip(ids, payloads) if payload]
     results = [(identifier, entry) for identifier, entry in candidates
-               if entry.get("queue", entry["mode"]) == queue and (queue != own["mode"] or compatible(own, entry))]
+               if entry.get("queue", entry["mode"]) == queue and (queue.startswith("test:") or compatible(own, entry))]
     # Premium searchers are matched first, then the people who share the most interests.
     return sorted(results, key=lambda item: (
         not item[1].get("priority"), -len(set(own["interests"]) & set(item[1]["interests"])), item[1]["joined_at"]
@@ -185,6 +188,15 @@ async def search(payload: Search, request: Request, user: EligibleUser, db: Db):
             raise HTTPException(422, "Enter the other person's Trust Meet email address.")
         pair = sorted([email, partner])
         queue = f"test:{payload.mode}:{digest(json.dumps(pair))}"
+    if payload.community:
+        if payload.test_partner_email:
+            raise HTTPException(422, "Community matching can't be combined with a test partner.")
+        community = await db.scalar(select(Community).where(Community.slug == payload.community,
+                                                            Community.status == "active"))
+        member = community and await db.get(CommunityMember, (community.id, user.id))
+        if not member or member.state != "active":
+            raise HTTPException(403, "Join this community to match with its members.")
+        queue = f"community:{community.id}:{payload.mode}"
     await lock_transitions(db)
     await release_expired(db, user.id)
     existing = await current_call(db, user.id)
@@ -210,7 +222,7 @@ async def search(payload: Search, request: Request, user: EligibleUser, db: Db):
         own = json.loads(stored)
         for candidate_id, candidate in await queued_candidates(user.id, own):
             call = await reserve(db, user.id, candidate_id, candidate, payload.mode,
-                                 test_pair=queue != payload.mode, auto_connect=own.get("auto_connect", False))
+                                 test_pair=bool(payload.test_partner_email), auto_connect=own.get("auto_connect", False))
             if call:
                 # Remove both leases before committing. If Redis or the transaction fails,
                 # no match is announced and the affected users can start another search.

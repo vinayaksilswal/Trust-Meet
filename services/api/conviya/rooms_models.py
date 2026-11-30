@@ -5,6 +5,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .models import Base
+from . import communities_models  # noqa: F401  (registers the communities table for the lounge foreign key)
 
 
 class PrivateRoom(Base):
@@ -28,6 +29,8 @@ class PrivateRoom(Base):
     closed_at: Mapped[datetime | None]
     media_closed_at: Mapped[datetime | None]
     media_retry_at: Mapped[datetime | None]
+    # Set for a community lounge: any active member of that community may join directly.
+    community_id: Mapped[UUID | None] = mapped_column(sa.ForeignKey("communities.id", ondelete="CASCADE"), index=True)
 
 
 class RoomInvitation(Base):

@@ -14,7 +14,7 @@ import { MeetControls, type Filters } from "./random-controls";
 import { LiveTile, RandomStudio, RandomTile, WelcomePanel } from "./random-studio";
 
 const queueSchema = z.object({ waiting: z.boolean(), conversation: conversation.nullable() });
-type Search = { search_id: string; mode: Mode; auto_connect: true; want_gender: Filters["gender"]; want_region: string };
+type Search = { search_id: string; mode: Mode; auto_connect: true; want_gender: Filters["gender"]; want_region: string; community?: string };
 const FILTERS_KEY = "trust-meet-filters";
 const noFilters: Filters = { gender: "", region: "" };
 
@@ -31,6 +31,8 @@ export function Connect() {
   const client = useQueryClient();
   const params = useSearchParams();
   const mode = modeSchema.catch("video").parse(params.get("mode") ?? "video");
+  // Set when arriving from a community's "Meet members" tab: match only inside that community.
+  const community = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/.test(params.get("community") ?? "") ? params.get("community")! : "";
   const profile = account.data;
   const premium = hasPremium(profile?.premium_until);
   const enabled = !!profile?.eligible && profile.conversations_enabled && profile.matchmaking_enabled;
@@ -84,7 +86,7 @@ export function Connect() {
         const existing = client.getQueryData<z.infer<typeof conversation> | null>(callKey);
         if (existing && existing.state !== "ended") await api(`/conversations/${existing.id}/end`, z.null(), {});
         const choice: Search = { search_id: crypto.randomUUID(), mode, auto_connect: true,
-          want_gender: activeFilters.gender, want_region: activeFilters.region };
+          want_gender: activeFilters.gender, want_region: activeFilters.region, ...(community && { community }) };
         const result = await api("/matchmaking/search", queueSchema, { ...choice, start: true });
         client.setQueryData(callKey, result.conversation);
         setSearch(choice);
@@ -178,6 +180,8 @@ export function Connect() {
 
   return <>
     <h1 className="sr-only">Random {mode === "audio" ? "voice" : mode} chat</h1>
+    {community && <div className="community-banner">Matching with members of <Link href={`/c/${community}`}>c/{community}</Link> ·
+      <Link href={`/connect?mode=${mode}`}>Match with anyone instead</Link></div>}
     {account.isPending ? <Notice>Loading…</Notice> : account.isError ? <Notice error>{errorMessage(account.error)}</Notice> :
       active?.state === "active" && mediaAllowed ? <Call key={active.id} call={active} busy={busy}
         onEnd={halt} onNext={start} autoStartMedia randomVideo studioControls={controls}
