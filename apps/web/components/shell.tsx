@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, BadgeCheck, Compass, Crown, Gavel, LockKeyhole, Menu, MessageCircle, ShieldCheck, X, Shuffle, UsersRound } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Compass, Crown, Gavel, Gauge, LockKeyhole, Menu, MessageCircle, ShieldCheck, X, Shuffle, UsersRound } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useAccount } from "@/lib/client";
 import { legalLinks } from "@/lib/pages";
 import { site } from "@/lib/site";
 import { ConsentBanner } from "./ads";
 import { ReferralClaimer } from "./referrals";
+import { SiteBanner } from "./site-banner";
 import { OnlineBadge } from "@/lib/presence";
 
 export const modules = [
@@ -34,7 +35,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const links = [{ href: "/", name: "Home", icon: Compass },
     ...modules.filter(({ live }) => live).map(({slug, title, icon}) => ({ href: "/" + slug, name: title, icon })),
     { href: "/pricing", name: "Plans", icon: Crown },
-    ...(profile?.moderator ? [{ href: "/moderation", name: "Moderation", icon: Gavel }] : [])];
+    ...(profile?.moderator ? [{ href: "/moderation", name: "Moderation", icon: Gavel }] : []),
+    ...(profile?.admin ? [{ href: "/admin", name: "Admin", icon: Gauge }] : [])];
   const upcoming = modules.filter(({ live }) => !live);
   return <div className={studio ? "shell shell-studio" : "shell"}>
     <a className="skip-link" href="#main">Skip to content</a>
@@ -84,6 +86,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </>}
         </div>
       </header>
+      <SiteBanner />
       <main id="main" className="main-content">{children}</main>
       {!studio && <footer className="site-footer">
         <div className="footer-brand"><Brand /><p>{site.tagline} Random video, voice and text chat for adults in India.</p></div>

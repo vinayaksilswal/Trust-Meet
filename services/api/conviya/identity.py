@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .config import settings
 from .models import AccountToken, LoginSession, User
 from .runtime import client_key, database, digest, new_token, now, throttle
+from .site import require_open
 
 
 router = APIRouter(prefix="/auth", tags=["identity"])
@@ -136,6 +137,7 @@ async def options():
 @router.post("/register", status_code=202)
 async def register(payload: Registration, request: Request, db: Db):
     await auth_limits(request, payload.email, "register")
+    await require_open(db, "signups_open")
     async with hash_slots:
         password_hash = await asyncio.to_thread(hasher.hash, payload.password)
     statement = insert(User).values(

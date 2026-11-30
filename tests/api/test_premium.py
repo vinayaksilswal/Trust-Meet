@@ -52,6 +52,7 @@ def test_premium_access_comes_from_a_pass_or_plus():
 def test_filters_without_premium_are_refused(monkeypatch):
     monkeypatch.setattr(matchmaking, "settings", SimpleNamespace(enable_matchmaking=True))
     monkeypatch.setattr(matchmaking, "throttle", AsyncMock())
+    monkeypatch.setattr(matchmaking, "require_open", AsyncMock())
     monkeypatch.setattr(matchmaking, "premium_until", AsyncMock(return_value=None))
     search = matchmaking.Search(search_id=uuid4(), mode="video", want_gender="female")
     with pytest.raises(HTTPException) as refused:

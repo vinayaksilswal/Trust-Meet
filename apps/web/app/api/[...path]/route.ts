@@ -4,7 +4,7 @@ import type { NextRequest } from "next/server";
 export const runtime = "nodejs";
 export const maxDuration = 20;
 
-const routes = new Set(["auth", "billing", "communities", "conversations", "eligibility", "matchmaking", "me", "health", "moderation", "presence", "profile", "ready", "referrals", "rooms"]);
+const routes = new Set(["admin", "auth", "billing", "communities", "conversations", "eligibility", "matchmaking", "me", "health", "moderation", "presence", "profile", "ready", "referrals", "rooms", "site"]);
 const maxBodyBytes = 16_384;
 // Razorpay webhook payloads are larger than browser requests and carry their own signature.
 const webhookBodyBytes = 262_144;

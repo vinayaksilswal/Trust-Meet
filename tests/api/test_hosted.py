@@ -132,6 +132,7 @@ def test_production_signup_and_login_use_password_and_keep_the_age_check(monkeyp
     send = AsyncMock()
     monkeypatch.setattr(identity, "send_password_reset", send)
     monkeypatch.setattr(identity, "auth_limits", AsyncMock())
+    monkeypatch.setattr(identity, "require_open", AsyncMock())
     password = "test-only-password"
     user = SimpleNamespace(id=uuid4(), status="active", email_verified_at=None,
                            password_hash=identity.hasher.hash(password))

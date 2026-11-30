@@ -46,6 +46,8 @@ python -m conviya.moderation_ops reports
 python -m conviya.moderation_ops suspend --email tester@example.com --reviewer operator-id
 ```
 
+Admins run day-to-day operations from `/admin`: analytics, system health (including the maintenance daemon heartbeat), accounts, communities, billing, the audit log, and site controls that pause sign-ups, matching, posting or lounges, or show an announcement, within seconds and without a redeploy. Grant the role from an operator environment with `python -m conviya.moderation_ops grant --email you@example.com --reviewer operator-id --role admin`.
+
 For emergency shutdown, set `ENABLE_CONVERSATIONS`, `ENABLE_MATCHMAKING` and `ENABLE_PRIVATE_ROOMS` to false and redeploy the API and daemon together. Keep `PUBLIC_CONVERSATIONS=true` so the daemon continues provider revocation. Verify active media sessions stopped.
 
 [LiveKit token refresh and revocation](https://docs.livekit.io/frontends/reference/tokens-grants/#token-lifecycle)

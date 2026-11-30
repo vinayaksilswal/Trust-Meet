@@ -2,6 +2,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -211,3 +212,13 @@ class ModerationAction(Base):
     report_ref: Mapped[str | None] = mapped_column(sa.String(90))
     note: Mapped[str] = mapped_column(sa.Text, server_default="")
     created_at: Mapped[datetime] = mapped_column(server_default=sa.func.now(), index=True)
+
+
+class SiteSetting(Base):
+    """Runtime switches an admin can change without a redeploy (see `site.py`)."""
+    __tablename__ = "site_settings"
+
+    key: Mapped[str] = mapped_column(sa.String(40), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSONB)
+    updated_by: Mapped[UUID | None] = mapped_column(sa.ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = mapped_column(server_default=sa.func.now())

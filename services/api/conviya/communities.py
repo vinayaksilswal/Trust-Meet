@@ -25,6 +25,7 @@ from .models import Block, User
 from .rooms import check_capacity, require_rooms
 from .rooms_models import PrivateRoom, RoomMember
 from .runtime import now, throttle
+from .site import require_open
 
 
 router = APIRouter(prefix="/communities", tags=["communities"])
@@ -266,6 +267,7 @@ async def feed(slug: Slug, user: EligibleUser, db: Db, sort: Literal["hot", "new
 async def publish(slug: Slug, payload: PostInput, user: EligibleUser, db: Db):
     await throttle("community-post", str(user.id), 10, 3600)
     await throttle("community-post-day", str(user.id), 30, 86400)
+    await require_open(db, "posting_open")
     community = await load(db, slug)
     member = await require_member(db, community, user)
     no_phone_numbers(payload.title, payload.body)
@@ -331,6 +333,7 @@ async def vote(slug: Slug, post_id: UUID, payload: VoteInput, user: EligibleUser
 @router.post("/{slug}/posts/{post_id}/comments", status_code=201)
 async def comment(slug: Slug, post_id: UUID, payload: CommentInput, user: EligibleUser, db: Db):
     await throttle("community-comment", str(user.id), 30, 3600)
+    await require_open(db, "posting_open")
     community = await load(db, slug)
     await require_member(db, community, user)
     post = await load_post(db, community, post_id)
@@ -446,6 +449,7 @@ async def lounges(slug: Slug, user: EligibleUser, db: Db):
 async def open_lounge(slug: Slug, payload: LoungeInput, user: EligibleUser, db: Db):
     require_rooms()
     await throttle("community-lounge", str(user.id), 6, 3600)
+    await require_open(db, "lounges_open")
     community = await load(db, slug, lock=True)
     await require_member(db, community, user)
     no_phone_numbers(payload.title)
@@ -468,6 +472,7 @@ async def open_lounge(slug: Slug, payload: LoungeInput, user: EligibleUser, db: 
 async def join_lounge(slug: Slug, room_id: UUID, user: EligibleUser, db: Db):
     require_rooms()
     await throttle("room-join", str(user.id), 20, 300)
+    await require_open(db, "lounges_open")
     community = await load(db, slug)
     await require_member(db, community, user)
     room = await db.scalar(select(PrivateRoom).where(PrivateRoom.id == room_id, PrivateRoom.community_id == community.id)

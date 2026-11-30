@@ -79,7 +79,8 @@ async def me(request: Request, user: CurrentUser, db: Db):
         "premium_until": await premium_until(db, user.id),
         "gender": user.gender,
         "country": client_country(request) or None,
-        "moderator": await db.get(StaffRole, user.id) is not None,
+        "moderator": (staff := await db.get(StaffRole, user.id)) is not None,
+        "admin": bool(staff and staff.role == "admin"),
     }
 
 

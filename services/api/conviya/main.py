@@ -11,8 +11,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from redis.exceptions import RedisError
 
-from . import (billing, communities, conversations, moderation, presence, profile, eligibility, identity, matchmaking,
-               realtimekit, referrals, rooms)
+from . import (admin, billing, communities, conversations, moderation, presence, profile, eligibility, identity, matchmaking,
+               realtimekit, referrals, rooms, site)
 from .config import settings
 from .maintenance import maintain
 from .runtime import cache, database_sqlstate, engine, require_maintenance
@@ -116,3 +116,5 @@ app.include_router(profile.router)
 app.include_router(moderation.router)
 app.include_router(communities.router)
 app.include_router(referrals.router)
+app.include_router(site.router)
+app.include_router(admin.router)

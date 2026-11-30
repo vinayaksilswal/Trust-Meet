@@ -18,6 +18,7 @@ from .communities_models import Community, CommunityMember
 from .models import Conversation, LoginSession, Participant, User
 from .entitlements import premium_until
 from .runtime import cache, client_country, digest, now, throttle
+from .site import require_open
 
 
 router = APIRouter(prefix="/matchmaking", tags=["matchmaking"])
@@ -178,6 +179,7 @@ async def search(payload: Search, request: Request, user: EligibleUser, db: Db):
     if not settings.enable_matchmaking:
         raise HTTPException(503, "Matchmaking is currently unavailable.")
     await throttle("queue", str(user.id), 120, 60)
+    await require_open(db, "matchmaking_open")
     premium = await premium_until(db, user.id) is not None
     if (payload.want_gender or payload.want_region) and not premium:
         raise HTTPException(402, "Gender and region filters need a premium pass.")
