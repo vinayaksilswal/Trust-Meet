@@ -1,3 +1,8 @@
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
 from uuid import uuid4
 
 import httpx
@@ -6,7 +11,10 @@ import pytest
 from sqlalchemy.engine import make_url
 
 from conviya.config import settings
-from test_foundation import origin, signed_in_account
+from test_foundation import origin, password, signed_in_account
+
+console_origin = "http://127.0.0.1:8199"
+repository = Path(__file__).resolve().parents[2]
 
 
 def local_database():
@@ -22,16 +30,53 @@ def adult(client):
     return client.get("me").json()
 
 
-def test_moderators_review_reports_suspend_and_reinstate_with_an_audit_trail():
+def make_staff(database, user_id, role):
+    with psycopg.connect(database) as db:
+        db.execute("INSERT INTO staff_roles (user_id, role, granted_by) VALUES (%s, %s, 'pytest') "
+                   "ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role", (user_id, role))
+
+
+@pytest.fixture(scope="session")
+def console():
+    """The operator console, started the way an operator runs it, against the same local database."""
+    local_database()
+    env = {**os.environ, "PYTHONPATH": str(repository / "services" / "api")}
+    process = subprocess.Popen([sys.executable, "-m", "conviya.console", "--port", "8199"], cwd=repository, env=env,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            try:
+                httpx.get(console_origin + "/console/session", timeout=1)
+                break
+            except httpx.TransportError:
+                time.sleep(0.2)
+        else:
+            raise RuntimeError("The console did not start.")
+        yield console_origin
+    finally:
+        process.terminate()
+        process.wait(10)
+
+
+def console_client(account):
+    """Signs a staff account in to the console. Console routes live there, not on the website."""
+    client = httpx.Client(base_url=console_origin, headers={"Origin": console_origin}, timeout=20)
+    assert client.post("console/login", json={"email": account["email"], "password": password}).status_code == 200
+    return client
+
+
+def test_moderators_review_reports_suspend_and_reinstate_with_an_audit_trail(console):
     database = local_database()
     clients = [httpx.Client(base_url=origin + "/api", headers={"Origin": origin}, timeout=20) for _ in range(3)]
-    reporter, subject, moderator = clients
+    reporter, subject, staff_site = clients
     try:
         people = [adult(client) for client in clients]
-        assert reporter.get("moderation/overview").status_code == 404  # Hidden from ordinary accounts.
-        with psycopg.connect(database) as db:
-            db.execute("INSERT INTO staff_roles (user_id, role, granted_by) VALUES (%s, 'moderator', 'pytest')", (people[2]["id"],))
-        assert moderator.get("me").json()["moderator"] is True
+        make_staff(database, people[2]["id"], "moderator")
+        moderator = console_client(people[2])
+        clients.append(moderator)
+        # The website has no moderation routes at all, even for staff.
+        assert staff_site.get("moderation/overview").status_code == 404
+        assert "moderator" not in staff_site.get("me").json()
 
         tag = [uuid4().hex]
         searches = [{"search_id": str(uuid4()), "mode": "text", "start": True, "auto_connect": True, "interests": tag}

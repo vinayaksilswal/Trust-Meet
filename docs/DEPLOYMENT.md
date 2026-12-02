@@ -46,7 +46,13 @@ python -m conviya.moderation_ops reports
 python -m conviya.moderation_ops suspend --email tester@example.com --reviewer operator-id
 ```
 
-Admins run day-to-day operations from `/admin`: analytics, system health (including the maintenance daemon heartbeat), accounts, communities, billing, the audit log, and site controls that pause sign-ups, matching, posting or lounges, or show an announcement, within seconds and without a redeploy. Grant the role from an operator environment with `python -m conviya.moderation_ops grant --email you@example.com --reviewer operator-id --role admin`.
+The admin portal and moderation queue are not part of the website or the deployed API. They run in the operator console on an operator's own machine, with the target environment's credentials exported, from the repository root:
+
+```sh
+PYTHONPATH=services/api python -m conviya.console   # http://127.0.0.1:8100
+```
+
+The console listens on 127.0.0.1 only and accepts sign-ins only from staff accounts. Admins get analytics, system health (including the maintenance daemon heartbeat), accounts, communities, billing, the audit log, the report queue, and site controls that pause sign-ups, matching, posting or lounges, or show an announcement, within seconds and without a redeploy. Moderators get the report queue, account search and the decision log. Grant a role with `python -m conviya.moderation_ops grant --email you@example.com --reviewer operator-id --role admin` (or `--role moderator`).
 
 For emergency shutdown, set `ENABLE_CONVERSATIONS`, `ENABLE_MATCHMAKING` and `ENABLE_PRIVATE_ROOMS` to false and redeploy the API and daemon together. Keep `PUBLIC_CONVERSATIONS=true` so the daemon continues provider revocation. Verify active media sessions stopped.
 

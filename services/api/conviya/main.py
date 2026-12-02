@@ -11,7 +11,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from redis.exceptions import RedisError
 
-from . import (admin, billing, communities, conversations, moderation, presence, profile, eligibility, identity, matchmaking,
+# The admin portal and moderation queue are not mounted here: they run in the operator console
+# (conviya.console) on an operator's own machine, so the public deployment has no route to them.
+from . import (billing, communities, conversations, presence, profile, eligibility, identity, matchmaking,
                realtimekit, referrals, rooms, site)
 from .config import settings
 from .maintenance import maintain
@@ -113,8 +115,6 @@ app.include_router(rooms.router)
 app.include_router(billing.router)
 app.include_router(presence.router)
 app.include_router(profile.router)
-app.include_router(moderation.router)
 app.include_router(communities.router)
 app.include_router(referrals.router)
 app.include_router(site.router)
-app.include_router(admin.router)

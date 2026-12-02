@@ -40,7 +40,7 @@ async def manage(args):
             await db.execute(insert(StaffRole).values(user_id=user.id, **values)
                              .on_conflict_do_update(index_elements=[StaffRole.user_id], set_=values))
             await db.commit()
-            print(f"Granted {args.role}. " + ("The admin portal is at /admin." if args.role == "admin" else "The console is at /moderation."))
+            print(f"Granted {args.role}. " + "Open the console on this machine with: python -m conviya.console")
             return
         if args.action == "revoke":
             await db.execute(delete(StaffRole).where(StaffRole.user_id == user.id))

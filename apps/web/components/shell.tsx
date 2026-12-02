@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, BadgeCheck, Compass, Crown, Gavel, Gauge, LockKeyhole, Menu, MessageCircle, ShieldCheck, X, Shuffle, UsersRound } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Compass, Crown, LockKeyhole, Menu, MessageCircle, ShieldCheck, X, Shuffle, UsersRound } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useAccount } from "@/lib/client";
 import { legalLinks } from "@/lib/pages";
@@ -34,9 +34,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const profile = account.data;
   const links = [{ href: "/", name: "Home", icon: Compass },
     ...modules.filter(({ live }) => live).map(({slug, title, icon}) => ({ href: "/" + slug, name: title, icon })),
-    { href: "/pricing", name: "Plans", icon: Crown },
-    ...(profile?.moderator ? [{ href: "/moderation", name: "Moderation", icon: Gavel }] : []),
-    ...(profile?.admin ? [{ href: "/admin", name: "Admin", icon: Gauge }] : [])];
+    { href: "/pricing", name: "Plans", icon: Crown }];
   const upcoming = modules.filter(({ live }) => !live);
   return <div className={studio ? "shell shell-studio" : "shell"}>
     <a className="skip-link" href="#main">Skip to content</a>
@@ -92,6 +90,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="footer-brand"><Brand /><p>{site.tagline} Random video, voice and text chat for adults in India.</p></div>
         <nav aria-label="Product"><strong>Product</strong><Link href="/connect">Random Connect</Link><Link href="/communities">Communities</Link><Link href="/private-rooms">Private Rooms</Link><Link href="/pricing">Plans</Link></nav>
         <nav aria-label="Company"><strong>Company</strong><Link href="/about">About</Link><Link href="/safety">Safety Center</Link><Link href="/guidelines">Community Guidelines</Link></nav>
+        <nav aria-label="Compare"><strong>Compare</strong><Link href="/alternatives">Omegle alternatives</Link><Link href="/vs/omegle">vs Omegle</Link><Link href="/vs/ometv">vs OmeTV</Link><Link href="/vs/opentalk">vs OpenTalk</Link></nav>
         <nav aria-label="Legal"><strong>Legal</strong>{legalLinks.filter(link => link.href !== "/guidelines").map(link => <Link key={link.href} href={link.href}>{link.label}</Link>)}</nav>
         <p className="footer-base">© {new Date().getFullYear()} {site.operator.legalName}. For adults 18+ only. Emergency in India: 112 · Cybercrime: 1930</p>
       </footer>}

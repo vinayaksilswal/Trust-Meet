@@ -3,6 +3,7 @@ import "@fontsource-variable/instrument-sans";
 import "@fontsource-variable/manrope";
 import "./global.css";
 import { Providers } from "./providers";
+import { JsonLd } from "@/components/compare";
 import { Shell } from "@/components/shell";
 import { site } from "@/lib/site";
 
@@ -26,5 +27,12 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#123531", width: "device-width", initialScale: 1 };
 
 export default function Layout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en-IN"><body><Providers><Shell>{children}</Shell></Providers></body></html>;
+  return <html lang="en-IN"><body><Providers><Shell>{children}</Shell></Providers>
+    {site.url && <JsonLd data={{ "@context": "https://schema.org", "@graph": [
+      { "@type": "Organization", "@id": site.url + "/#org", name: site.name, url: site.url},
+      { "@type": "WebSite", "@id": site.url + "/#website", name: site.name, url: site.url, inLanguage: "en-IN", publisher: { "@id": site.url + "/#org" } },
+      { "@type": "WebApplication", name: site.name, url: site.url + "/connect", applicationCategory: "SocialNetworkingApplication",
+        operatingSystem: "Any (web browser)", description: site.description,
+        offers: { "@type": "Offer", price: "0", priceCurrency: "INR" } },
+    ] }} />}</body></html>;
 }

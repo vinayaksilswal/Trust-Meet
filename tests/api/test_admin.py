@@ -1,45 +1,82 @@
+import time
 from uuid import uuid4
 
 import httpx
-import psycopg
 
 from test_foundation import origin
-from test_moderation import adult, local_database
+from test_moderation import adult, console_client, local_database, make_staff, password
 
 
 def client():
     return httpx.Client(base_url=origin + "/api", headers={"Origin": origin}, timeout=30)
 
 
-def staff(database, user_id, role):
-    with psycopg.connect(database) as db:
-        db.execute("INSERT INTO staff_roles (user_id, role, granted_by) VALUES (%s, %s, 'pytest') "
-                   "ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role", (user_id, role))
+def eventually(check):
+    # The console and the API are separate processes, and the API caches site controls for 5 seconds.
+    for _ in range(40):
+        if check():
+            return True
+        time.sleep(0.25)
+    return check()
 
 
-def test_admin_portal_is_hidden_from_everyone_but_admins():
+def test_the_website_has_no_admin_or_moderation_routes():
     database = local_database()
-    member, moderator, admin = client(), client(), client()
+    site = client()
     try:
-        people = [adult(person) for person in (member, moderator, admin)]
-        staff(database, people[1]["id"], "moderator")
-        staff(database, people[2]["id"], "admin")
+        account = adult(site)
+        make_staff(database, account["id"], "admin")
+        me = site.get("me").json()
+        assert "admin" not in me and "moderator" not in me
+        for path in ("admin/overview", "admin/settings", "moderation/reports", "moderation/overview"):
+            assert site.get(path).status_code == 404
+        assert site.post("admin/settings", json={}).status_code == 404
+        assert site.post("console/login", json={"email": account["email"], "password": password}).status_code == 404
+    finally:
+        site.close()
+
+
+def test_the_console_answers_only_staff_on_this_machine(console):
+    database = local_database()
+    member, moderator_site, admin_site = client(), client(), client()
+    try:
+        people = [adult(person) for person in (member, moderator_site, admin_site)]
+        rejected = httpx.post(console + "/console/login", headers={"Origin": console},
+                              json={"email": people[0]["email"], "password": password})
+        assert rejected.status_code == 401  # Ordinary accounts cannot sign in.
+        assert httpx.get(console + "/admin/overview").status_code == 401
+        # Another host name (DNS rebinding) or a foreign origin is refused before any route runs.
+        assert httpx.get(console + "/console/session", headers={"Host": "evil.example"}).status_code == 421
+        assert httpx.post(console + "/console/login", headers={"Origin": "https://evil.example"},
+                          json={"email": people[0]["email"], "password": password}).status_code == 403
+
+        make_staff(database, people[1]["id"], "moderator")
+        make_staff(database, people[2]["id"], "admin")
+        moderator, admin = console_client(people[1]), console_client(people[2])
+        assert moderator.get("console/session").json()["role"] == "moderator"
+        assert admin.get("console/session").json()["role"] == "admin"
         for path in ("admin/overview", "admin/health", "admin/users", "admin/settings"):
-            assert member.get(path).status_code == 404
             assert moderator.get(path).status_code == 404
             assert admin.get(path).status_code == 200
-        assert admin.get("me").json()["admin"] is True and moderator.get("me").json()["admin"] is False
+        assert moderator.get("moderation/reports").status_code == 200
+        index = admin.get("/")
+        assert index.status_code == 200 and "frame-ancestors 'none'" in index.headers["content-security-policy"]
+        assert admin.post("console/logout", json={}).status_code == 204
+        assert admin.get("admin/overview").status_code == 401
+        moderator.close()
+        admin.close()
     finally:
-        for person in (member, moderator, admin):
+        for person in (member, moderator_site, admin_site):
             person.close()
 
 
-def test_admins_see_analytics_and_manage_accounts_and_communities():
+def test_admins_see_analytics_and_manage_accounts_and_communities(console):
     database = local_database()
-    admin, member = client(), client()
+    admin_site, member = client(), client()
     try:
-        people = [adult(admin), adult(member)]
-        staff(database, people[0]["id"], "admin")
+        people = [adult(admin_site), adult(member)]
+        make_staff(database, people[0]["id"], "admin")
+        admin = console_client(people[0])
 
         overview = admin.get("admin/overview").json()
         assert overview["users"]["total"] >= 2 and overview["users"]["verified"] >= 2
@@ -61,30 +98,33 @@ def test_admins_see_analytics_and_manage_accounts_and_communities():
         assert [row["action"] for row in detail["actions"][:4]] == ["reinstate", "suspend", "revoke_premium", "grant_premium"]
 
         slug = "a-" + uuid4().hex[:10]
-        assert admin.post("communities", json={"slug": slug, "name": "Admin Test", "category": "other",
-                                               "description": "Created to test admin community controls."}).status_code == 201
+        assert admin_site.post("communities", json={"slug": slug, "name": "Admin Test", "category": "other",
+                                                    "description": "Created to test admin community controls."}).status_code == 201
         assert admin.post(f"admin/communities/{slug}", json={"status": "hidden"}).json()["status"] == "hidden"
         assert member.get(f"communities/{slug}").status_code == 404
         assert any(row["slug"] == slug for row in admin.get("admin/communities", params={"status": "hidden"}).json()["communities"])
         assert admin.post(f"admin/communities/{slug}", json={"status": "active", "official": True}).json() == {"official": True, "status": "active"}
         assert member.get(f"communities/{slug}").json()["official"] is True
         assert admin.get("admin/billing").status_code == 200
-    finally:
         admin.close()
+    finally:
+        admin_site.close()
         member.close()
 
 
-def test_site_controls_pause_features_and_show_an_announcement():
+def test_site_controls_pause_features_and_show_an_announcement(console):
     database = local_database()
-    admin, member = client(), client()
+    admin_site, member = client(), client()
+    admin = None
     try:
-        people = [adult(admin), adult(member)]
-        staff(database, people[0]["id"], "admin")
+        people = [adult(admin_site), adult(member)]
+        make_staff(database, people[0]["id"], "admin")
+        admin = console_client(people[0])
         member.post("communities/cricket/join")
         paused = {"announcement": "Maintenance tonight", "announcement_tone": "warning", "signups_open": False,
                   "matchmaking_open": False, "posting_open": False, "lounges_open": False}
         assert admin.post("admin/settings", json=paused).json()["controls"] == paused
-        assert client().get("site").json() == paused
+        assert eventually(lambda: client().get("site").json() == paused)
         register = client().post("auth/register", json={"email": f"p-{uuid4().hex[:8]}@example.com",
                                                          "password": "test only long password 23!", "display_name": "Paused"})
         assert register.status_code == 503
@@ -94,7 +134,9 @@ def test_site_controls_pause_features_and_show_an_announcement():
         log = admin.get("admin/audit").json()["actions"]
         assert log[0]["action"] == "settings_update" and "signups_open" in log[0]["note"]
     finally:
-        admin.post("admin/settings", json={})  # Restore the defaults for the rest of the suite.
-        admin.close()
+        if admin:
+            admin.post("admin/settings", json={})  # Restore the defaults for the rest of the suite.
+            admin.close()
+        admin_site.close()
         member.close()
-    assert client().get("site").json()["signups_open"] is True
+    assert eventually(lambda: client().get("site").json()["signups_open"] is True)

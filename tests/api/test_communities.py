@@ -1,10 +1,9 @@
 from uuid import uuid4
 
 import httpx
-import psycopg
 
 from test_foundation import origin
-from test_moderation import adult, local_database
+from test_moderation import adult, console_client, local_database, make_staff
 
 
 def client():
@@ -69,13 +68,14 @@ def test_members_post_vote_comment_and_community_moderators_remove_and_ban():
             person.close()
 
 
-def test_reported_posts_reach_the_staff_queue_and_can_be_taken_down():
+def test_reported_posts_reach_the_staff_queue_and_can_be_taken_down(console):
     database = local_database()
-    author, reporter, moderator = client(), client(), client()
+    author, reporter, staff_site = client(), client(), client()
+    moderator = None
     try:
-        people = [adult(person) for person in (author, reporter, moderator)]
-        with psycopg.connect(database) as db:
-            db.execute("INSERT INTO staff_roles (user_id, role, granted_by) VALUES (%s, 'moderator', 'pytest')", (people[2]["id"],))
+        people = [adult(person) for person in (author, reporter, staff_site)]
+        make_staff(database, people[2]["id"], "moderator")
+        moderator = console_client(people[2])
         assert author.post("communities/coding/join").status_code == 200
         post = author.post("communities/coding/posts", json={"title": "Totally legit crypto scheme " + uuid4().hex}).json()
         assert author.post(f"communities/coding/posts/{post['id']}/report", json={"category": "scam"}).status_code == 422
@@ -88,8 +88,9 @@ def test_reported_posts_reach_the_staff_queue_and_can_be_taken_down():
         assert reporter.get(f"communities/coding/posts/{post['id']}").status_code == 404
         assert author.get("me").status_code == 200  # Removing content does not suspend the author.
     finally:
-        for person in (author, reporter, moderator):
-            person.close()
+        for person in (author, reporter, staff_site, moderator):
+            if person:
+                person.close()
 
 
 def test_lounges_and_matching_are_limited_to_members():
