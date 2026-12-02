@@ -472,6 +472,7 @@ input, select { width: 100%; color: var(--ink); border: 1px solid #bfcfc8; paddi
 .segmented button[aria-checked="true"] { background: #0f6e6e; color: #fff; }
 .meet-panel { height: 100%; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--border); border-radius: 18px; overflow: hidden; }
 .meet-welcome { flex: 1; overflow: auto; padding: clamp(20px, 2.6vw, 34px); display: flex; flex-direction: column; justify-content: center; }
+.meet-welcome .meet-online { margin-bottom: 14px; }
 .meet-welcome h2 { font-size: clamp(26px, 2.4vw, 36px); font-weight: 850; line-height: 1.1; color: #0b1414; }
 .meet-age { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; font-weight: 800; font-size: 17px; }
 .meet-age span { background: #c62e3f; color: #fff; border-radius: 7px; padding: 3px 8px; font-size: 13px; }

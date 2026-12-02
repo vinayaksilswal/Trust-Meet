@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import type { Mode } from "@conviya/contracts";
 import { site } from "@/lib/site";
+import { OnlineBadge } from "@/lib/presence";
 
 const modeIcons = { video: Video, audio: Mic, text: MessageCircle };
 
@@ -47,6 +48,7 @@ export function LiveTile({ stream }: { stream: MediaStream }) {
 export function WelcomePanel() {
   return <div className="meet-panel">
     <div className="meet-welcome">
+      <div className="meet-online"><OnlineBadge suffix="online" /></div>
       <h2>Welcome to {site.name}.</h2>
       <p className="meet-age"><span>18+</span> You must be 18+</p>
       <ul>
