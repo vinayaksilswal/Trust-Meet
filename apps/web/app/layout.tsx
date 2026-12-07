@@ -17,9 +17,9 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website", siteName: site.name, locale: "en_IN",
     title: `${site.name} · ${site.tagline}`, description: site.description,
-    images: [{ url: "/conversation-hero.webp", alt: "Two people talking on a video call" }],
   },
-  twitter: { card: "summary_large_image", title: site.name, description: site.description, images: ["/conversation-hero.webp"] },
+  // Share images come from app/opengraph-image.tsx and app/twitter-image.tsx.
+  twitter: { card: "summary_large_image", title: site.name, description: site.description },
   robots: site.indexable ? { index: true, follow: true } : { index: false, follow: false },
   formatDetection: { telephone: false },
 };

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { checkedOn, type Faq, type Rival } from "@/lib/compare";
+import { checkedOn, otherRivals, type Faq, type Rival } from "@/lib/compare";
 import { site } from "@/lib/site";
 
 /** Structured data that search engines and AI answer engines read: page, breadcrumbs and FAQs. */
@@ -30,7 +30,7 @@ export function Comparison({ rival }: { rival: Rival }) {
     <Link className="back-link" href="/alternatives"><ArrowLeft size={16} /> All comparisons</Link>
     <h1>{site.name} vs {rival.name}</h1>
     <p className="doc-summary compare-answer"><strong>Short answer:</strong> {rival.answer}</p>
-    <p className="doc-meta">Facts about {rival.name} checked on {checkedOn}.</p>
+    <p className="doc-meta">Facts about {rival.name} checked on {rival.checked ?? checkedOn}.</p>
     <div className="compare-cta"><Link className="button button-primary" href="/connect">Start a free chat <ArrowRight size={16} /></Link></div>
 
     <section><h2>About {rival.name}</h2>{rival.about.map(line => <p key={line}>{line}</p>)}</section>
@@ -47,10 +47,15 @@ export function Comparison({ rival }: { rival: Rival }) {
 
     <section><h2>Questions about {rival.name} alternatives</h2><FaqList faqs={rival.faqs} /></section>
 
+    <section><h2>Other comparisons</h2>
+      <ul className="compare-links">{otherRivals(rival.slug).map(other =>
+        <li key={other.slug}><Link href={`/vs/${other.slug}`}>{site.name} vs {other.name}</Link></li>)}
+        <li><Link href="/alternatives">All Omegle alternatives in India</Link></li></ul></section>
+
     <p className="doc-meta compare-note">{rival.name} is a trademark of its owner. {site.name} is not affiliated with or endorsed by {rival.name}.
       We only describe what its own site or app listing says. Tell us at {site.operator.supportEmail} if something here is out of date.</p>
     <JsonLd data={{ "@context": "https://schema.org", "@graph": [
-      { "@type": "WebPage", name: rival.title, description: rival.description, url: absolute(path), dateModified: "2026-12-02",
+      { "@type": "WebPage", name: rival.title, description: rival.description, url: absolute(path), dateModified: rival.checkedIso ?? "2026-12-02",
         about: [{ "@type": "WebApplication", name: site.name }, { "@type": "Thing", name: rival.name }] },
       breadcrumbs([["Home", "/"], ["Alternatives", "/alternatives"], [`${site.name} vs ${rival.name}`, path]]),
       faqData(rival.faqs),

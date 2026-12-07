@@ -4,7 +4,7 @@ Conversations need an active account and an 18+ date-of-birth check. Calls start
 
 ## Moderation console
 
-Staff review reports at `/moderation`. The link appears in the sidebar only for staff accounts, and the API answers 404 to everyone else.
+Staff review reports in the operator console, which runs only on an operator's own machine (`python -m conviya.console`, bound to 127.0.0.1). The website has no moderation page, and the public API answers 404 for moderation routes.
 
 - **Queue:** open reports, with suspected minors, threats and sexual content first. Then come people reported by the most different users. Room reports show the room host as the subject.
 - **Decisions:** *Dismiss* closes one report. *Suspend* signs the account out everywhere, ends its call, removes it from private rooms, and closes every open report about that person. The maintenance worker then revokes any media access the account still holds.

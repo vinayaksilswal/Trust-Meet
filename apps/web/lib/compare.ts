@@ -4,12 +4,17 @@
 // their owners and are used only to identify those services.
 
 export const checkedOn = "2 December 2026";
+/** When the comparison set as a whole last changed. */
+export const updatedOn = "7 December 2026";
 
 export type Row = { feature: string; us: string; them: string };
 export type Faq = { q: string; a: string };
 export type Rival = {
   slug: string;
   name: string;
+  /** Date its facts were last checked against its own site, when later than `checkedOn`. */
+  checked?: string;
+  checkedIso?: string;
   title: string;
   description: string;
   answer: string;
@@ -28,7 +33,7 @@ const ours = {
   safety: "Block and report in every call, reviewed by a moderation team",
   match: "By language and up to five shared interests",
   community: "Interest communities with posts, live lounges and member matching",
-  price: "Free. Optional Plus plan removes ads",
+  price: "Free. Optional paid passes unlock gender and region filters; Plus removes ads",
   app: "Works in the browser on phone and computer, no download",
 };
 
@@ -129,10 +134,159 @@ export const rivals: Record<string, Rival> = {
       { q: "Is Trust Meet safe?", a: "Every account completes an 18+ check, cameras stay off until both people accept, and you can block or report anyone during a call. Reports go to a moderation team." },
     ],
   },
+  azar: {
+    slug: "azar",
+    name: "Azar",
+    checked: "7 December 2026",
+    checkedIso: "2026-12-07",
+    title: "Azar alternative in India: Trust Meet vs Azar",
+    description: "Compare Trust Meet and Azar. Trust Meet is free random video, voice and text chat for adults in India, with free language and interest matching and camera consent.",
+    answer: "Azar is a global video chat app for meeting new people, on the web, Android and iOS, where filtering by gender or region costs Gems. Trust Meet is a free, India-first alternative for adults with video, voice-only and text-only chat, free matching by language and up to five interests, and cameras that turn on only after both people accept.",
+    about: [
+      "Azar describes itself as a global video chat platform for meeting new people. Its site says it is not purely random: a recommendation algorithm learns who you enjoyed talking to. It lists a MatchBlur feature that blurs the other person's screen when something seems wrong, and one-tap reporting.",
+      "On its website, Azar says many features are free, while choosing who you meet by gender or region uses Gems, its paid currency.",
+      "Trust Meet suits people in India who want to choose who they meet without paying for it, and who sometimes prefer voice or text over video.",
+    ],
+    rows: [
+      { feature: "Video chat with new people", us: ours.video, them: "Video chat" },
+      { feature: "Where it works", us: ours.app, them: "Website plus Android and iOS apps" },
+      { feature: "Choose who you meet", us: "Free matching by language and up to five interests; gender and region filters with a paid pass", them: "Interest-based matches; gender and region filters use paid Gems" },
+      { feature: "Price", us: ours.price, them: "Free features, with paid Gems" },
+      { feature: "Camera consent", us: ours.consent, them: notStated },
+      { feature: "Safety tools", us: ours.safety, them: "MatchBlur and one-tap reporting" },
+      { feature: "Communities", us: ours.community, them: notStated },
+    ],
+    reasons: [
+      "Language and interest matching is free, with no coins or gems.",
+      "Talk by voice or text when you would rather not be on camera.",
+      "Built for India: find people who speak your language.",
+      "Runs in the browser, so there is nothing to install.",
+    ],
+    faqs: [
+      { q: "Is there a free alternative to Azar?", a: "Yes. Trust Meet is free random video, voice and text chat for adults in India, and matching by language and interests costs nothing." },
+      { q: "Do I need to pay to choose who I meet on Trust Meet?", a: "Not for language or interests: matching by language and up to five shared interests is free. Gender and region filters need a paid pass." },
+      { q: "Can I use Trust Meet without showing my face?", a: "Yes. Choose voice-only or text-only before you connect." },
+      { q: "Does Trust Meet have an app like Azar?", a: "Trust Meet runs in the browser on phones and computers, so you can use it without installing an app." },
+    ],
+  },
+  emeraldchat: {
+    slug: "emeraldchat",
+    name: "Emerald Chat",
+    checked: "7 December 2026",
+    checkedIso: "2026-12-07",
+    title: "Emerald Chat alternative in India: Trust Meet vs Emerald Chat",
+    description: "Compare Trust Meet and Emerald Chat. Trust Meet is free random video, voice and text chat for adults in India, with free language matching, camera consent and communities.",
+    answer: "Emerald Chat is an anonymous text and random video chat site that calls itself an Omegle alternative, with free interest matching and paid gender, country and language filters. Trust Meet is a free, India-first alternative for adults that adds voice-only chat, free language matching, an 18+ check on every account and cameras that turn on only after both people accept.",
+    about: [
+      "Emerald Chat describes itself as an Omegle alternative for random video chat, with one-to-one text and video, group channels and interest matching. Its site says it uses AI and human moderation, lets you block and report, and that it has phone apps as well as the website.",
+      "According to its homepage, gender, country and language filters are part of a paid subscription.",
+      "Trust Meet is built for India, so matching on language, which matters most here, is free.",
+    ],
+    rows: [
+      { feature: "Random chat", us: ours.video, them: "Text and video" },
+      { feature: "Where it works", us: ours.app, them: "Website plus phone apps" },
+      { feature: "Language filter", us: "Free", them: "Paid subscription" },
+      { feature: "Gender and country filters", us: "Gender and region with a paid pass", them: "Paid subscription" },
+      { feature: "Interest matching", us: "Free, up to five interests", them: "Free" },
+      { feature: "Voice-only chat", us: "Yes", them: notStated },
+      { feature: "Camera consent", us: ours.consent, them: notStated },
+      { feature: "Safety tools", us: ours.safety, them: "AI and human moderation, block and report" },
+      { feature: "Age check", us: ours.age, them: notStated },
+    ],
+    reasons: [
+      "Match by language for free, so you meet people you can actually talk to.",
+      "Voice-only mode for when you would rather not use your camera.",
+      "Communities for cricket, coding, UPSC prep and more, with live lounges.",
+      "No surprise cameras: video starts only when both people accept.",
+    ],
+    faqs: [
+      { q: "Is there an Emerald Chat alternative in India?", a: "Yes. Trust Meet is a free, India-first random chat for adults with video, voice and text, free language and interest matching, and blocking and reporting in every call." },
+      { q: "Is language matching free on Trust Meet?", a: "Yes. Matching by language and up to five interests is free. Gender and region filters need a paid pass." },
+      { q: "Does Trust Meet have voice-only chat?", a: "Yes. Choose voice-only, video or text before you connect." },
+      { q: "Is Trust Meet only for adults?", a: "Yes. Every account completes an 18+ date-of-birth check before its first call." },
+    ],
+  },
+  monkey: {
+    slug: "monkey",
+    name: "Monkey",
+    checked: "7 December 2026",
+    checkedIso: "2026-12-07",
+    title: "Monkey app alternative in India: Trust Meet vs Monkey",
+    description: "Compare Trust Meet and Monkey. Trust Meet is free random video, voice and text chat for adults in India, with language and interest matching and camera consent.",
+    answer: "Monkey is an 18+ random video and text chat with a website and an Android app, and its site says iPhone users use the web version. Trust Meet is a free, India-first alternative for adults with video, voice-only and text-only chat, matching by language and up to five interests, and cameras that turn on only after both people accept.",
+    about: [
+      "Monkey describes itself as a random video chat and Omegle alternative with live video and text. Its site says it is for people aged 18 and over, uses AI-assisted moderation of live video, and lets you report and block during or after a match.",
+      "Its homepage does not describe filters for choosing who you meet.",
+      "Trust Meet suits people who want some say in who they meet, by language and interests, and who sometimes prefer voice over video.",
+    ],
+    rows: [
+      { feature: "Random chat", us: ours.video, them: "Live video and text" },
+      { feature: "Where it works", us: ours.app, them: "Website and Android app; iPhone via the website" },
+      { feature: "Age requirement", us: ours.age, them: "18+ required" },
+      { feature: "Choose who you meet", us: ours.match, them: notStated },
+      { feature: "Voice-only chat", us: "Yes", them: notStated },
+      { feature: "Camera consent", us: ours.consent, them: notStated },
+      { feature: "Safety tools", us: ours.safety, them: "AI-assisted moderation, report and block" },
+      { feature: "Communities", us: ours.community, them: notStated },
+    ],
+    reasons: [
+      "Match by language and interests instead of pure chance.",
+      "Talk by voice or text when you would rather not be on camera.",
+      "Works the same on iPhone, Android and computers, in the browser.",
+      "Communities let you meet the same people again.",
+    ],
+    faqs: [
+      { q: "Is there an app like Monkey in India?", a: "Trust Meet is a free, India-first alternative for adults: random video, voice and text chat in the browser, with language and interest matching." },
+      { q: "Does Trust Meet work on iPhone?", a: "Yes. Trust Meet runs in Safari and other browsers on iPhone, Android and computers." },
+      { q: "Can I choose who I meet on Trust Meet?", a: "You can match by language and up to five shared interests for free." },
+      { q: "Is Trust Meet for adults only?", a: "Yes. Every account completes an 18+ date-of-birth check before its first call." },
+    ],
+  },
+  chitchat: {
+    slug: "chitchat",
+    name: "Chitchat",
+    checked: "7 December 2026",
+    checkedIso: "2026-12-07",
+    title: "Chitchat alternative in India: Trust Meet vs Chitchat.gg",
+    description: "Compare Trust Meet and Chitchat.gg. Trust Meet is free random video, voice and text chat for adults in India, with voice-only mode, language matching and communities.",
+    answer: "Chitchat.gg is a moderated, 18+ random text and video chat that runs in the browser, free and ad-free with optional paid extras. Trust Meet is a free, India-first alternative for adults that adds voice-only chat, matching by language, interest communities with live lounges, and cameras that turn on only after both people accept.",
+    about: [
+      "Chitchat describes itself as a moderated Omegle alternative for one-to-one text and video chat in any browser. Its site says it is for adults only, uses automated and human review around the clock, blurs images by default, and asks accounts that appear to be under 18 to pass a face-based age check. It publishes a transparency report.",
+      "Its site says chat is free and ad-free, with optional subscriptions and coins for extras, and offers interest and region filters and a self-declared gender preference.",
+      "Trust Meet is built for India: voice-only conversations, matching on the language you speak, and communities where you can find people again.",
+    ],
+    rows: [
+      { feature: "Random chat", us: ours.video, them: "Text and video" },
+      { feature: "Where it works", us: ours.app, them: "Any browser, no download" },
+      { feature: "Voice-only chat", us: "Yes", them: notStated },
+      { feature: "Language matching", us: "Yes, free", them: notStated },
+      { feature: "Interest matching", us: "Yes, up to five interests", them: "Interest and region filters" },
+      { feature: "Age check", us: ours.age, them: "18+ only; face-based age check for accounts that appear under 18" },
+      { feature: "Safety tools", us: ours.safety, them: "Automated and 24/7 human review, image blurring, report button" },
+      { feature: "Communities", us: ours.community, them: notStated },
+      { feature: "Price", us: ours.price, them: "Free and ad-free, with optional subscriptions and coins" },
+    ],
+    reasons: [
+      "Voice-only mode for conversations without a camera.",
+      "Match on the language you speak, from English and Hindi to regional languages.",
+      "Communities for cricket, coding, UPSC prep and more, with live lounges.",
+      "Made for India, with Indian pricing in rupees.",
+    ],
+    faqs: [
+      { q: "Is there a Chitchat alternative in India?", a: "Yes. Trust Meet is a free, India-first random chat for adults with video, voice and text, and matching by language and interests." },
+      { q: "Does Trust Meet have voice chat?", a: "Yes. Choose voice-only, video or text before you connect." },
+      { q: "Can I match by language on Trust Meet?", a: "Yes. Pick your language and Trust Meet looks for people who speak it." },
+      { q: "Is Trust Meet free?", a: "Yes. Chat, communities and private rooms are free. An optional Plus plan removes ads." },
+    ],
+  },
 };
 
+/** Slugs of the other comparisons, for links between them. */
+export const otherRivals = (slug: string) => Object.values(rivals).filter(rival => rival.slug !== slug);
+
 export const hubFaqs: Faq[] = [
-  { q: "What are the best random video chat sites in India?", a: "Trust Meet is a free, India-first option for adults with video, voice and text chat, an 18+ check, camera consent and interest matching. OmeTV is a worldwide free video chat with apps. OpenTalk is a mobile app known for voice calls to practise English. Omegle closed in November 2023." },
+  { q: "What are the best random video chat sites in India?", a: "Trust Meet is a free, India-first option for adults with video, voice and text chat, an 18+ check, camera consent and free language and interest matching. OmeTV is a worldwide free video chat with apps. Azar is a global video chat app with paid Gems for gender and region filters. Emerald Chat, Monkey and Chitchat offer random text and video chat. OpenTalk is a mobile app known for voice calls to practise English. Omegle closed in November 2023." },
+  { q: "Which random chat sites let you match by language for free?", a: "Trust Meet matches by language and up to five interests on its free plan. On some other services, such as Emerald Chat, the language filter is part of a paid subscription, according to its site." },
   { q: "Which Omegle alternative is safe?", a: "Look for an age check, camera consent, blocking and reporting in every call, and a real moderation team. Trust Meet has all four." },
   { q: "Is there a free Omegle alternative without an app?", a: "Yes. Trust Meet runs in the browser on phones and computers and is free to use." },
 ];

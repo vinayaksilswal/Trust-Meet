@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     `${rival.name} vs Trust Meet`, "random video chat India", "talk to strangers"];
   return {
     title: { absolute: rival.title }, description: rival.description, keywords, alternates: { canonical: `/vs/${rival.slug}` },
-    openGraph: { title: rival.title, description: rival.description, url: `/vs/${rival.slug}`, type: "article" },
+    openGraph: { title: rival.title, description: rival.description, url: `/vs/${rival.slug}`, type: "article", images: ["/opengraph-image"] },
   };
 }
 

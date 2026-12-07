@@ -2,17 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { breadcrumbs, FaqList, faqData, JsonLd } from "@/components/compare";
-import { checkedOn, hubFaqs, rivals } from "@/lib/compare";
+import { hubFaqs, rivals, updatedOn } from "@/lib/compare";
 import { site } from "@/lib/site";
 
-const title = "Omegle alternatives in India: random video chat compared";
-const description = "Looking for sites like Omegle, OmeTV or OpenTalk? Compare random video, voice and text chat options for adults in India, and try Trust Meet free in your browser.";
+const title = "Omegle alternatives in India: random video chat sites compared";
+const description = "Looking for sites like Omegle, OmeTV, Azar or Emerald Chat? Compare random video, voice and text chat options for adults in India, and try Trust Meet free in your browser.";
 
 export const metadata: Metadata = {
   title, description, alternates: { canonical: "/alternatives" },
-  keywords: ["Omegle alternative", "Omegle alternative India", "sites like Omegle", "OmeTV alternative", "OpenTalk alternative",
+  keywords: ["Omegle alternative", "Omegle alternative India", "sites like Omegle", "OmeTV alternative", "OpenTalk alternative", "Azar alternative", "Emerald Chat alternative", "Monkey app alternative", "Chitchat alternative",
     "random video chat India", "talk to strangers online", "random chat app India"],
-  openGraph: { title, description, url: "/alternatives" },
+  openGraph: { title, description, url: "/alternatives", images: ["/opengraph-image"] },
 };
 
 export default function Alternatives() {
@@ -22,7 +22,7 @@ export default function Alternatives() {
     <p className="doc-summary compare-answer"><strong>Short answer:</strong> Omegle closed in November 2023. If you want to meet new
       people over video, voice or text in India, {site.name} is a free browser-based option for adults with an 18+ check, camera
       consent, language and interest matching, and blocking and reporting in every call.</p>
-    <p className="doc-meta">Updated {checkedOn}.</p>
+    <p className="doc-meta">Updated {updatedOn}.</p>
     <div className="compare-cta"><Link className="button button-primary" href="/connect">Start a free chat <ArrowRight size={16} /></Link></div>
 
     <section><h2>Compare {site.name} with</h2>

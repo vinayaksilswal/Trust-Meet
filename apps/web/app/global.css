@@ -757,6 +757,7 @@ h1.post-title { font-size: clamp(20px, 2.6vw, 26px); }
 .compare-reasons li { display: flex; gap: 8px; align-items: flex-start; }
 .compare-reasons svg { flex: none; margin-top: 4px; color: #1f6c53; }
 .doc ul.compare-cards { list-style: none; padding-left: 0; display: grid; gap: 10px; }
+.doc ul.compare-links { list-style: none; padding-left: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .compare-cards a { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; color: var(--ink); }
 .compare-cards a:hover { border-color: #a2c6b6; }
 .compare-cards span { color: var(--muted); font-size: 14px; }
