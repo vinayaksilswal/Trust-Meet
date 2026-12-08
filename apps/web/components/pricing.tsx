@@ -3,13 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { billing, billingState, checkout } from "@conviya/contracts";
 import { Notice } from "@conviya/ui";
-import { Check, ShieldCheck, Sparkles } from "lucide-react";
+import { Check, Gift, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
 import Script from "next/script";
 import { useState } from "react";
 import { api, errorMessage, useAccount } from "@/lib/client";
 import { site } from "@/lib/site";
-import { PassCards } from "./premium";
+import { PassCards, useOfferSeen } from "./premium";
 
 type RazorpayResponse = { razorpay_payment_id: string; razorpay_subscription_id: string; razorpay_signature: string };
 type RazorpayInstance = { open(): void; on(event: string, handler: () => void): void };
@@ -18,7 +18,9 @@ declare global {
 }
 
 const freeFeatures = ["Unlimited random video, voice and text chat", "Language and interest matching", "Private Rooms with host controls", "Block and report in every call"];
-const plusFeatures = ["Everything in Free", "No advertising anywhere", "Plus badge on your account", "Supports moderation that keeps calls safe"];
+// Plus includes premium access (see `entitlements.premium_until`), so it lists the filters too.
+const plusFeatures = ["Everything in Free", "Gender and region filters, all month", "Priority matching", "No advertising anywhere",
+  "Plus badge on your account"];
 
 export function useBilling(enabled = true) {
   return useQuery({ queryKey: ["billing"], enabled, queryFn: ({ signal }) => api("/billing", billing, undefined, signal) });
@@ -27,16 +29,21 @@ export function useBilling(enabled = true) {
 export function Pricing() {
   const account = useAccount();
   const plan = useBilling(!!account.data);
+  useOfferSeen(!!account.data);
   const price = plan.data?.plan.price_inr ?? site.plusPrice;
   return <div className="pricing">
     <div className="page-intro center">
       <span className="eyebrow">Plans</span>
-      <h1>Free to talk. Plus to go ad-free.</h1>
-      <p>Every core feature is free. Plus removes ads and funds the moderation that keeps conversations safe.</p>
+      <h1>Free to talk. Pay only when you want more.</h1>
+      <p>Video, voice and text chat, language and interest matching, communities and private rooms are free.
+        A pass lets you choose who you meet for a few days. Plus includes the same filters all month, with no ads.</p>
     </div>
     <section className="pass-section" aria-labelledby="pass-title">
       <h2 id="pass-title">Premium passes · Gender filter, region filter and priority matching</h2>
+      <p className="pass-intro">One payment, no subscription. Pick women, men or anyone, choose a country, and skip ahead in the queue.</p>
       <PassCards />
+      <p className="pass-invite"><Gift size={16} aria-hidden="true" /> Try it free: when a friend joins with your invite link, you both get a free premium day.{" "}
+        <Link href={account.data ? "/account" : "/account/register"}>{account.data ? "Get your invite link" : "Join to get your link"}</Link></p>
     </section>
     <div className="plan-grid">
       <section className="plan-card">

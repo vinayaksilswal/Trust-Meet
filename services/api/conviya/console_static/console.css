@@ -185,3 +185,17 @@ tr.selected td { background: var(--surface-2); }
 @media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }
 @media (max-width: 1000px) { .split.open { grid-template-columns: minmax(0, 1fr); } .panel { position: static; max-height: none; } }
 @media (max-width: 640px) { .people { grid-template-columns: minmax(0, 1fr); } .chart-grid { grid-template-columns: minmax(0, 1fr); } .who .email { display: none; } }
+
+/* Funnel */
+.notice-warn { background: var(--warn-bg); color: var(--warn-ink); border-color: transparent; }
+.funnel { list-style: none; display: grid; gap: 10px; margin: 0; padding: 0; }
+.funnel-step { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) minmax(150px, 220px); gap: 12px; align-items: center;
+  padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.funnel-worst { border-color: var(--quote-edge); }
+.funnel-label { display: flex; justify-content: space-between; gap: 8px; }
+.funnel-label span { font-variant-numeric: tabular-nums; font-weight: 700; }
+.funnel-track { height: 12px; background: var(--grid); border-radius: 6px; overflow: hidden; }
+.funnel-bar { height: 100%; background: var(--mark); border-radius: 6px; }
+.funnel-rates { display: flex; flex-direction: column; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) { .funnel-step { grid-template-columns: minmax(0, 1fr); } }
+.shrink { min-width: 0; }

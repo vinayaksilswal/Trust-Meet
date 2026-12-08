@@ -140,3 +140,35 @@ def test_site_controls_pause_features_and_show_an_announcement(console):
         admin_site.close()
         member.close()
     assert eventually(lambda: client().get("site").json()["signups_open"] is True)
+
+
+def test_the_funnel_follows_new_accounts_from_sign_up_to_the_paid_offer(console):
+    database = local_database()
+    newcomer, admin_site = client(), client()
+    try:
+        boss = adult(admin_site)
+        make_staff(database, boss["id"], "admin")
+        admin = console_client(boss)
+
+        def steps():
+            return {step["key"]: step for step in admin.get("admin/funnel?days=7").json()["steps"]}
+
+        before = steps()
+        adult(newcomer)
+        # Seeing the offer is kept once per account, however often it is shown.
+        assert newcomer.post("billing/offer-seen", json={}).status_code == 204
+        assert newcomer.post("billing/offer-seen", json={}).status_code == 204
+        after = steps()
+        for key in ("signed_up", "verified", "offer_seen"):
+            assert after[key]["count"] == before[key]["count"] + 1, key
+        assert after["paid"]["count"] == before["paid"]["count"]
+        assert list(after) == ["signed_up", "verified", "first_call", "engaged", "returned", "offer_seen", "checkout", "paid"]
+        assert 0 < after["verified"]["of_signups"] <= 1
+        assert after["checkout"]["base"] == "offer_seen" and after["offer_seen"]["base"] is None
+        # Only signed-in accounts are counted, and only admins can read the funnel.
+        assert client().post("billing/offer-seen", json={}).status_code == 401
+        assert admin_site.get("admin/funnel").status_code == 404
+        assert admin.get("admin/funnel?days=3").status_code == 422
+    finally:
+        newcomer.close()
+        admin_site.close()

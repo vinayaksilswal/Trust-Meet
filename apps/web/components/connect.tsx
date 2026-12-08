@@ -8,15 +8,23 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { ApiError, api, errorMessage, useAccount } from "@/lib/client";
+import { AgeCheck } from "./age-check";
 import { Call } from "./call";
-import { PremiumModal, hasPremium, type PremiumFeature } from "./premium";
+import { PremiumModal, hasPremium, usePassCatalog, type PremiumFeature } from "./premium";
 import { MeetControls, type Filters } from "./random-controls";
 import { LiveTile, RandomStudio, RandomTile, WelcomePanel } from "./random-studio";
 
 const queueSchema = z.object({ waiting: z.boolean(), conversation: conversation.nullable() });
 type Search = { search_id: string; mode: Mode; auto_connect: true; want_gender: Filters["gender"]; want_region: string; community?: string };
 const FILTERS_KEY = "trust-meet-filters";
+const NUDGE_KEY = "trust-meet-filter-nudge";
+// Someone who skips this many people in one visit is looking for someone specific.
+const NUDGE_AFTER_SKIPS = 5;
 const noFilters: Filters = { gender: "", region: "" };
+
+function nudgeDismissed() {
+  try { return window.sessionStorage.getItem(NUDGE_KEY) === "dismissed"; } catch { return false; }
+}
 
 function savedFilters(): Filters {
   try {
@@ -42,11 +50,14 @@ export function Connect() {
   const [preview, setPreview] = useState<MediaStream | null>(null);
   const [filters, setFiltersState] = useState<Filters>(noFilters);
   const [upsell, setUpsell] = useState<PremiumFeature | null>(null);
+  const [skips, setSkips] = useState(0);
+  const [nudgeHidden, setNudgeHidden] = useState(true);
+  const offer = usePassCatalog();
   const stopped = useRef(true);
   const nextInProgress = useRef(false);
   const previousCall = useRef<string | null>(null);
 
-  useEffect(() => { setFiltersState(savedFilters()); }, []);
+  useEffect(() => { setFiltersState(savedFilters()); setNudgeHidden(nudgeDismissed()); }, []);
   const activeFilters = premium ? filters : noFilters;
 
   const current = useQuery({
@@ -147,7 +158,17 @@ export function Connect() {
 
   const busy = next.isPending || stop.isPending;
   const running = !!search || !!active;
-  const start = useCallback(() => { if (!busy) next.mutate(); }, [busy, next]);
+  const start = useCallback(() => {
+    if (busy) return;
+    if (active) setSkips(count => count + 1);
+    next.mutate();
+  }, [busy, next, active]);
+  const cheapest = Math.min(...(offer.data?.passes ?? []).map(item => item.price_inr));
+  const showNudge = !premium && !nudgeHidden && skips >= NUDGE_AFTER_SKIPS && !!offer.data?.enabled && Number.isFinite(cheapest) && !upsell;
+  function dismissNudge() {
+    setNudgeHidden(true);
+    try { window.sessionStorage.setItem(NUDGE_KEY, "dismissed"); } catch { /* Shown again next visit. */ }
+  }
   const halt = useCallback(() => { if (!stop.isPending && (search || active)) stop.mutate(); }, [stop, search, active]);
 
   // Space starts or skips, Escape stops, unless you are typing.
@@ -174,8 +195,13 @@ export function Connect() {
     gender={profile?.gender ?? null} country={profile?.country ?? null}
     onStart={start} onStop={halt} onFilters={setFilters} onLocked={setUpsell} />;
 
-  const gate = !profile ? <Link className="button button-primary meet-gate" href="/account/login?next=connect">Sign in to start</Link>
-    : !profile.eligible ? <Link className="button button-primary meet-gate" href="/account">Confirm you are 18+ to start</Link>
+  // Most visitors here are new, so joining comes first. A new account confirms 18+ right here
+  // instead of being sent to the account page and having to find its way back.
+  const gate = !profile ? <div className="meet-gate-box">
+      <Link className="button button-primary meet-gate" href="/account/register?next=connect">Join free to start</Link>
+      <p className="meet-gate-note">Already have an account? <Link href="/account/login?next=connect">Sign in</Link></p>
+    </div>
+    : !profile.eligible ? <div className="meet-gate-box"><h2 className="meet-gate-title">One step before your first chat</h2><AgeCheck /></div>
     : !enabled ? <Notice>Random chat is currently unavailable.</Notice> : null;
 
   return <>
@@ -196,6 +222,13 @@ export function Connect() {
     {next.isError && !(next.error instanceof ApiError && next.error.status === 402) && <Notice error>{errorMessage(next.error)}</Notice>}
     {current.isError && <Notice error>{errorMessage(current.error)}</Notice>}
     {queue.isError && !(queue.error instanceof ApiError && queue.error.status === 409) && <Notice error>{errorMessage(queue.error)}</Notice>}
+    {showNudge && <div className="filter-nudge" role="status">
+      <p><strong>Looking for someone specific?</strong> Choose who you meet by gender or country with a pass from ₹{cheapest.toLocaleString("en-IN")}.</p>
+      <div className="filter-nudge-actions">
+        <button type="button" className="button button-primary button-small" onClick={() => { dismissNudge(); setUpsell("gender"); }}>See passes</button>
+        <button type="button" className="link-button" onClick={dismissNudge}>Not now</button>
+      </div>
+    </div>}
     {upsell && <PremiumModal feature={upsell} onClose={() => setUpsell(null)} />}
   </>;
 }

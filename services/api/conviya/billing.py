@@ -21,6 +21,7 @@ from pydantic import BaseModel, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
+from . import funnel
 from .config import settings
 from .eligibility import require_eligible
 from .entitlements import is_plus, premium_until
@@ -134,6 +135,14 @@ async def catalog():
     """Public prices, so signed-out visitors can see the offer."""
     return {"enabled": billing_enabled(), "passes": pass_catalog(), "plus_available": bool(settings.razorpay_plus_plan_id),
             "plan": {"name": "Plus", "price_inr": settings.plus_price_inr, "interval": "month"}}
+
+
+@router.post("/offer-seen", status_code=204)
+async def offer_seen(user: CurrentUser, db: Db):
+    """The paid offer was shown to this account. Only the first time is kept, for the funnel."""
+    await throttle("billing:offer", str(user.id), 30, 3600)
+    await funnel.record(db, user.id)
+    await db.commit()
 
 
 @router.get("")

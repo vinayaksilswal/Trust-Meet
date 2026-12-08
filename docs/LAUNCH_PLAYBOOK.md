@@ -20,7 +20,9 @@ Nothing can rank while robots.txt says `Disallow: /`. That stays until these are
 1. **You:** finish Razorpay KYC. Razorpay checks `/terms`, `/privacy`, `/refunds` and `/contact`, so step 1.2 comes first.
 2. **You:** add the live Razorpay keys, plan ID and webhook secret in Vercel, as listed in [Payments](PAYMENTS.md). Make one real ₹ purchase yourself and refund it.
 
-Revenue today comes from premium passes (gender filter, region filter, priority matching), Plus (₹199 a month, no ads) and, later, AdSense.
+Revenue today comes from premium passes (gender filter, region filter, priority matching), Plus (₹199 a month: the same filters all month, plus no ads) and, later, AdSense.
+
+**Check your prices before launch.** The defaults are ₹999 for one day, ₹1,999 for three and ₹2,999 for seven, while Plus is ₹199 a month and includes the same filters. At those prices almost nobody will buy a pass. Set `PASS_PRICE_1D_INR`, `PASS_PRICE_3D_INR`, `PASS_PRICE_7D_INR` and `PLUS_PRICE_INR` in Vercel to prices that make sense side by side, then watch the funnel.
 
 ## 3. Be ready for the traffic you ask for
 
@@ -71,4 +73,12 @@ Post from your own accounts. Each platform has its own rules on self-promotion, 
 
 ## 6. Numbers to watch each week
 
-Sign-ups, the share who finish the 18+ check, calls started, average call length, returning users after 7 days, reports per 1,000 calls, and pass and Plus purchases. Search Console shows which comparison pages bring visitors.
+Open the **Funnel** tab in the operator console (`python -m conviya.console`). It follows everyone who signed up in the last 7, 30 or 90 days through: confirmed 18+ → first call → 3 or more calls → came back another day → saw the paid offer → opened checkout → paid, and highlights the step where most people drop off. Work on that step first.
+
+The site is built to keep people moving:
+
+- New accounts are signed in straight after sign-up and taken to their first chat, where they confirm 18+ in place.
+- Someone who skips five people in one visit is offered the gender and region filters once, with a "Not now" option.
+- The offer pop-up also shows Plus, and the plans page explains that inviting a friend gives both people a free premium day.
+
+Also watch average call length, reports per 1,000 calls (Overview tab), and which comparison pages bring visitors (Search Console).

@@ -9,6 +9,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { api, errorMessage, useAccount } from "@/lib/client";
 import { PlusAction } from "./pricing";
+import { AgeCheck } from "./age-check";
 import { InvitePanel } from "./referrals";
 
 export type AccountAction = "settings" | "login" | "register" | "recover" | "reset";
@@ -28,7 +29,18 @@ function AccountForm({ action }: { action: Exclude<AccountAction, "settings"> })
   const mutation = useMutation({
     mutationFn: async (fields: Record<string, FormDataEntryValue>) => {
       switch (action) {
-        case "register": return api("/auth/register", message, registration.parse(fields));
+        case "register": {
+          const details = registration.parse(fields);
+          const created = await api("/auth/register", message, details);
+          // Sign straight in with the password just chosen. If the email already had an account
+          // with a different password, this fails like any sign-in, so nothing extra is revealed.
+          try {
+            await api("/auth/login", message, { email: details.email, password: details.password });
+            return { ...created, signedIn: true };
+          } catch {
+            return created;
+          }
+        }
         case "login": return api("/auth/login", message, credentials.parse(fields));
         case "recover": return api("/auth/recover", message, z.object({ email: z.email() }).parse(fields));
         case "reset": {
@@ -41,13 +53,16 @@ function AccountForm({ action }: { action: Exclude<AccountAction, "settings"> })
         }
       }
     },
-    onSuccess: async () => {
-      if (action === "login") {
+    onSuccess: async result => {
+      const signedIn = action === "login" || (action === "register" && !!result && "signedIn" in result);
+      if (signedIn) {
         await client.invalidateQueries({ queryKey: ["account"] });
         const next = new URLSearchParams(window.location.search).get("next") ?? "";
         // Only same-site community and invite paths are followed, never an arbitrary URL.
         const local = /^\/(communities|c\/[a-z0-9-]{3,32}(\/p\/[0-9a-f-]{36})?)$/.test(next) ? next : null;
-        router.push(next === "connect" ? "/connect" : next === "rooms" ? "/private-rooms" : next === "pricing" ? "/pricing" : local ?? "/account");
+        // A brand-new account goes straight to its first chat, where it confirms 18+ in place.
+        const fallback = action === "register" ? "/connect" : "/account";
+        router.push(next === "connect" ? "/connect" : next === "rooms" ? "/private-rooms" : next === "pricing" ? "/pricing" : local ?? fallback);
       }
     },
   });
@@ -58,7 +73,7 @@ function AccountForm({ action }: { action: Exclude<AccountAction, "settings"> })
   }, []);
   const requireEmail = action !== "reset";
   const requirePassword = ["login", "register", "reset"].includes(action);
-  const completed = mutation.isSuccess && action !== "login";
+  const completed = mutation.isSuccess && action !== "login" && !(mutation.data && "signedIn" in mutation.data);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     mutation.mutate(Object.fromEntries(new FormData(event.currentTarget)));
@@ -85,10 +100,6 @@ function Settings() {
   const account = useAccount();
   const client = useQueryClient();
   const router = useRouter();
-  const age = useMutation({
-    mutationFn: (birthDate: string) => api("/eligibility", z.object({ eligible: z.boolean() }), { birth_date: birthDate }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["account"] }),
-  });
   const logout = useMutation({
     mutationFn: () => api("/auth/logout", z.null(), {}),
     onSuccess: () => {
@@ -104,17 +115,7 @@ function Settings() {
     <h1>Your account</h1>
     <p>{account.data.display_name} · {account.data.email}</p>
     <h2>Confirm your age</h2>
-    {account.data.eligible ? <Notice>18+ age check complete.</Notice> :
-      (account.data.age_check_underage || age.data?.eligible === false) ? <Notice error>This account does not meet the 18+ age requirement.</Notice> :
-      account.data.age_check_available ? <form className="form-stack" onSubmit={event => {
-        event.preventDefault();
-        age.mutate(String(new FormData(event.currentTarget).get("birth_date")));
-      }}>
-        <p>Enter your date of birth to confirm you are at least 18. Trust Meet stores only the eligibility result.</p>
-        <Field label="Date of birth" name="birth_date" type="date" required />
-        <button className="button button-primary" disabled={age.isPending}>{age.isPending ? "Checking…" : "Check my age"}</button>
-      </form> : <Notice>The age check is currently unavailable.</Notice>}
-    {age.isError && <Notice error>{errorMessage(age.error)}</Notice>}
+    <AgeCheck />
     <h2>Invite friends</h2>
     <InvitePanel />
     <h2>Your plan</h2>

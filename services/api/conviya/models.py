@@ -214,6 +214,19 @@ class ModerationAction(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=sa.func.now(), index=True)
 
 
+class FunnelEvent(Base):
+    """The first time an account reached a funnel step that no other table records.
+
+    One row per account and step, so it holds no browsing history. Today the only step is
+    `offer_seen`: the account was shown the paid filters offer.
+    """
+    __tablename__ = "funnel_events"
+
+    user_id: Mapped[UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    name: Mapped[str] = mapped_column(sa.String(24), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=sa.func.now())
+
+
 class SiteSetting(Base):
     """Runtime switches an admin can change without a redeploy (see `site.py`)."""
     __tablename__ = "site_settings"

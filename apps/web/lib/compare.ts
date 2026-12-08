@@ -33,7 +33,7 @@ const ours = {
   safety: "Block and report in every call, reviewed by a moderation team",
   match: "By language and up to five shared interests",
   community: "Interest communities with posts, live lounges and member matching",
-  price: "Free. Optional paid passes unlock gender and region filters; Plus removes ads",
+  price: "Free. A paid pass or Plus unlocks gender and region filters; Plus also removes ads",
   app: "Works in the browser on phone and computer, no download",
 };
 
@@ -150,7 +150,7 @@ export const rivals: Record<string, Rival> = {
     rows: [
       { feature: "Video chat with new people", us: ours.video, them: "Video chat" },
       { feature: "Where it works", us: ours.app, them: "Website plus Android and iOS apps" },
-      { feature: "Choose who you meet", us: "Free matching by language and up to five interests; gender and region filters with a paid pass", them: "Interest-based matches; gender and region filters use paid Gems" },
+      { feature: "Choose who you meet", us: "Free matching by language and up to five interests; gender and region filters with a paid pass or Plus", them: "Interest-based matches; gender and region filters use paid Gems" },
       { feature: "Price", us: ours.price, them: "Free features, with paid Gems" },
       { feature: "Camera consent", us: ours.consent, them: notStated },
       { feature: "Safety tools", us: ours.safety, them: "MatchBlur and one-tap reporting" },
@@ -164,7 +164,7 @@ export const rivals: Record<string, Rival> = {
     ],
     faqs: [
       { q: "Is there a free alternative to Azar?", a: "Yes. Trust Meet is free random video, voice and text chat for adults in India, and matching by language and interests costs nothing." },
-      { q: "Do I need to pay to choose who I meet on Trust Meet?", a: "Not for language or interests: matching by language and up to five shared interests is free. Gender and region filters need a paid pass." },
+      { q: "Do I need to pay to choose who I meet on Trust Meet?", a: "Not for language or interests: matching by language and up to five shared interests is free. Gender and region filters need a paid pass or Plus." },
       { q: "Can I use Trust Meet without showing my face?", a: "Yes. Choose voice-only or text-only before you connect." },
       { q: "Does Trust Meet have an app like Azar?", a: "Trust Meet runs in the browser on phones and computers, so you can use it without installing an app." },
     ],
@@ -186,7 +186,7 @@ export const rivals: Record<string, Rival> = {
       { feature: "Random chat", us: ours.video, them: "Text and video" },
       { feature: "Where it works", us: ours.app, them: "Website plus phone apps" },
       { feature: "Language filter", us: "Free", them: "Paid subscription" },
-      { feature: "Gender and country filters", us: "Gender and region with a paid pass", them: "Paid subscription" },
+      { feature: "Gender and country filters", us: "Gender and region with a paid pass or Plus", them: "Paid subscription" },
       { feature: "Interest matching", us: "Free, up to five interests", them: "Free" },
       { feature: "Voice-only chat", us: "Yes", them: notStated },
       { feature: "Camera consent", us: ours.consent, them: notStated },
@@ -201,7 +201,7 @@ export const rivals: Record<string, Rival> = {
     ],
     faqs: [
       { q: "Is there an Emerald Chat alternative in India?", a: "Yes. Trust Meet is a free, India-first random chat for adults with video, voice and text, free language and interest matching, and blocking and reporting in every call." },
-      { q: "Is language matching free on Trust Meet?", a: "Yes. Matching by language and up to five interests is free. Gender and region filters need a paid pass." },
+      { q: "Is language matching free on Trust Meet?", a: "Yes. Matching by language and up to five interests is free. Gender and region filters need a paid pass or Plus." },
       { q: "Does Trust Meet have voice-only chat?", a: "Yes. Choose voice-only, video or text before you connect." },
       { q: "Is Trust Meet only for adults?", a: "Yes. Every account completes an 18+ date-of-birth check before its first call." },
     ],

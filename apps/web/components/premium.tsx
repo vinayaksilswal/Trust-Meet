@@ -7,8 +7,10 @@ import { Crown, Globe2, Lock, Users, X, Zap } from "lucide-react";
 import Link from "next/link";
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
+import { z } from "zod";
 import { api, errorMessage, useAccount } from "@/lib/client";
 import { site } from "@/lib/site";
+import { AgeCheck } from "./age-check";
 
 export type PremiumFeature = "region" | "gender" | "priority";
 
@@ -75,7 +77,7 @@ export function PassCards({ onDone }: { onDone?: () => void }) {
       })}
     </div>
     {offer.data && !offer.data.enabled && <Notice>Passes go on sale soon.</Notice>}
-    {signedIn && !account.data!.eligible && <Notice>Complete the 18+ check on your <Link href="/account">account page</Link> to buy a pass.</Notice>}
+    {signedIn && !account.data!.eligible && <div className="pass-age"><p>Confirm you are 18+ to buy a pass.</p><AgeCheck /></div>}
     {!signedIn && <p className="pass-note">Sign in to buy a pass.</p>}
     {buy.isPending && <Notice>Opening secure checkout…</Notice>}
     {buy.isError && <Notice error>{errorMessage(buy.error)}</Notice>}
@@ -83,8 +85,18 @@ export function PassCards({ onDone }: { onDone?: () => void }) {
   </>;
 }
 
+/** Tells the funnel this signed-in account was shown the paid offer. Only the first time is kept. */
+export function useOfferSeen(signedIn: boolean) {
+  useEffect(() => {
+    if (signedIn) void api("/billing/offer-seen", z.null(), {}).catch(() => undefined);
+  }, [signedIn]);
+}
+
 export function PremiumModal({ feature, onClose }: { feature: PremiumFeature; onClose: () => void }) {
   const client = useQueryClient();
+  const account = useAccount();
+  const offer = usePassCatalog();
+  useOfferSeen(!!account.data);
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -103,6 +115,8 @@ export function PremiumModal({ feature, onClose }: { feature: PremiumFeature; on
         <li><Users size={14} /> Gender</li><li><Globe2 size={14} /> Region</li><li><Zap size={14} /> Priority</li>
       </ul>
       <PassCards onDone={onClose} />
+      {offer.data?.plus_available && <p className="premium-plus">Or get these filters all month with <Link href="/pricing" onClick={onClose}>
+        Plus for ₹{offer.data.plan.price_inr.toLocaleString("en-IN")} a month</Link>, with no ads.</p>}
       <p className="premium-foot"><Lock size={13} /> Secured by Razorpay ·{" "}
         <button type="button" className="link-button" onClick={() => void client.invalidateQueries({ queryKey: ["account"] })}>Restore purchase</button></p>
     </div>

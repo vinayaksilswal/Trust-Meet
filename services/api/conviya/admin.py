@@ -23,7 +23,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from . import realtimekit
+from . import funnel, realtimekit
 from .communities_models import Community, CommunityMember, CommunityPost, ContentReport, PostComment, Referral
 from .config import settings
 from .entitlements import is_plus, premium_until
@@ -147,6 +147,12 @@ async def timeseries(admin: Admin, db: Db, days: Annotated[int, Query(ge=7, le=9
     }
     labels = [str(first + timedelta(days=offset)) for offset in range(days)]
     return {"days": labels, "series": {name: [values.get(label, 0) for label in labels] for name, values in metrics.items()}}
+
+
+@router.get("/funnel")
+async def funnel_report(admin: Admin, db: Db, days: Annotated[int, Query(ge=7, le=90)] = 30):
+    """Of the accounts created in the last `days` days, how many reached each step to payment."""
+    return await funnel.cohort(db, days)
 
 
 @router.get("/health")

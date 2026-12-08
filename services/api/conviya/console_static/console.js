@@ -50,7 +50,7 @@ const table = (heads, rows) => h("div", { class: "table-wrap" }, h("table", {},
 
 const state = { user: null, tab: null, timer: null };
 const TABS = {
-  admin: [["overview", "Overview"], ["reports", "Reports"], ["users", "Users"], ["communities", "Communities"],
+  admin: [["overview", "Overview"], ["funnel", "Funnel"], ["reports", "Reports"], ["users", "Users"], ["communities", "Communities"],
     ["billing", "Billing"], ["controls", "Site controls"], ["health", "System health"], ["audit", "Audit log"]],
   moderator: [["reports", "Reports"], ["accounts", "Accounts"], ["decisions", "Decision log"]],
 };
@@ -145,6 +145,50 @@ function overview(panel) {
         h("p", { class: "note" }, "Days are in India Standard Time. Hover a column for the exact figure, or open Show data for a table."), trends),
     ];
   }, 30000);
+}
+
+// ---------- Funnel ----------
+let funnelDays = 30;
+const percent = share => share === null || share === undefined ? "—" : `${(share * 100).toFixed(share < 0.1 ? 1 : 0)}%`;
+
+// The CSP blocks style attributes, so widths are set through the CSSOM instead.
+function bar(width) {
+  const node = h("div", { class: "funnel-bar" });
+  node.style.width = `${width}%`;
+  return node;
+}
+
+function funnelTab(panel) {
+  view(panel, async () => {
+    const data = await api(`/admin/funnel?days=${funnelDays}`);
+    const steps = data.steps;
+    const top = Math.max(steps[0].count, 1);
+    // The biggest relative drop between two neighbouring steps, after the first.
+    let worst = null;
+    steps.forEach(step => { if (step.of_base !== null && (!worst || step.of_base < worst.of_base)) worst = step; });
+    const range = h("div", { class: "segmented", role: "group", "aria-label": "Sign-up period" }, [7, 30, 90].map(days =>
+      h("button", { "aria-pressed": String(funnelDays === days), onClick: () => { funnelDays = days; funnelTab(panel); } }, `${days} days`)));
+    return [
+      h("section", { class: "section" },
+        h("div", { class: "section-head" }, h("h2", {}, "From sign-up to payment"), range),
+        h("p", { class: "note" }, `People who created an account in the last ${funnelDays} days, and how many of them reached each step so far.`),
+        steps[0].count === 0 ? notice("No sign-ups in this period yet.") : [
+          worst && worst.of_base < 1 && h("p", { class: "notice notice-warn", role: "status" },
+            `Biggest drop: of people who “${worst.base_label.toLowerCase()}”, only ${percent(worst.of_base)} go on to “${worst.label.toLowerCase()}”. Improving this step helps sales most.`),
+          h("ol", { class: "funnel" }, steps.map(step => h("li", { class: "funnel-step" + (worst && step.key === worst.key ? " funnel-worst" : "") },
+            h("div", { class: "funnel-label" }, h("strong", {}, step.label), h("span", {}, number.format(step.count))),
+            h("div", { class: "funnel-track", "aria-hidden": "true" }, bar(Math.max(step.count / top * 100, step.count ? 1 : 0))),
+            h("div", { class: "funnel-rates" }, h("span", {}, `${percent(step.of_signups)} of sign-ups`),
+              step.base && h("span", {}, `${percent(step.of_base)} of “${step.base_label.toLowerCase()}”`))))),
+        ]),
+      h("section", { class: "section" }, h("h2", {}, "How each step is counted"), h("ul", { class: "note" },
+        h("li", {}, "Confirmed 18+: completed the date-of-birth check."),
+        h("li", {}, "Had a first call: took part in at least one connected random call, private room or lounge."),
+        h("li", {}, "Came back another day: had calls on two or more different days (India time)."),
+        h("li", {}, "Saw the paid offer: opened the premium filters offer or the plans page while signed in."),
+        h("li", {}, "Opened checkout: started a day-pass or Plus payment. Paid: completed one."))),
+    ];
+  });
 }
 
 async function loadTrends(target) {
@@ -302,7 +346,7 @@ function users(panel) {
   clearInterval(state.timer);
   const list = h("div", {});
   const side = h("div", {});
-  const split = h("div", { class: "split" }, h("div", { style: "min-width:0" }, toolbar(), list), side);
+  const split = h("div", { class: "split" }, h("div", { class: "shrink" }, toolbar(), list), side);
   function toolbar() {
     const query = h("input", { type: "search", "aria-label": "Search by email or name", placeholder: "Search by email or name", value: userFilter.q, maxLength: 254 });
     const status = h("select", { "aria-label": "Account status", onChange: () => { userFilter.status = status.value; userFilter.page = 0; load(); } },
@@ -529,5 +573,5 @@ function audit(panel) {
   });
 }
 
-const VIEWS = { overview, reports, users, communities: communitiesTab, billing, controls, health, audit, accounts, decisions };
+const VIEWS = { overview, funnel: funnelTab, reports, users, communities: communitiesTab, billing, controls, health, audit, accounts, decisions };
 boot();

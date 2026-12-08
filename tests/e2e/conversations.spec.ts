@@ -11,15 +11,12 @@ async function provision(page: Page, name: string) {
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Create an account" }).click();
-  await expect(page.getByRole("status")).toHaveText(/You can sign in now/);
-  await page.getByRole("link", { name: "Sign in", exact: true }).last().click();
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
+  // A new account is signed in and taken straight to its first chat, where it confirms 18+ in place.
+  // Sign-up and sign-in each hash the password, and tests create two accounts at once.
+  await expect(page).toHaveURL(/\/connect$/, { timeout: 20_000 });
   await page.getByLabel("Date of birth").fill("1990-06-15");
-  await page.getByRole("button", { name: "Check my age" }).click();
-  await expect(page.getByRole("status")).toHaveText(/18\+ age check complete/);
+  await page.getByRole("button", { name: "Confirm and continue" }).click();
+  await expect(page.getByRole("button", { name: /^Start/ })).toBeVisible();
 }
 
 async function twoAccounts(browser: Browser) {
@@ -44,7 +41,8 @@ test("discovery is accessible and fits a mobile viewport", async ({ page }) => {
   await page.getByRole("button", { name: "Start Video Chat" }).click();
   await expect(page.getByRole("heading", { name: "Create an account" })).toBeVisible();
   await page.goto("/connect");
-  await expect(page.getByRole("link", { name: "Sign in to start" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Join free to start" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in" }).last()).toHaveAttribute("href", "/account/login?next=connect");
 });
 
 test("random video connects two people instantly and Next moves both on", async ({ browser }) => {
