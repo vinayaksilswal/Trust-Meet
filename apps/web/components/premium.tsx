@@ -11,6 +11,7 @@ import { z } from "zod";
 import { api, errorMessage, useAccount } from "@/lib/client";
 import { site } from "@/lib/site";
 import { AgeCheck } from "./age-check";
+import { track, trackPurchase } from "./tracking";
 
 export type PremiumFeature = "region" | "gender" | "priority";
 
@@ -39,6 +40,7 @@ export function PassCards({ onDone }: { onDone?: () => void }) {
   const buy = useMutation({
     mutationFn: async (choice: DayPass) => {
       const order = await api("/billing/pass", passOrder, { pass_id: choice.id });
+      track("InitiateCheckout", { value: choice.price_inr, currency: "INR", content_name: `${choice.days}-day pass` });
       const Razorpay = (window as unknown as { Razorpay?: new (options: Record<string, unknown>) => RazorpayWindow }).Razorpay;
       if (!Razorpay) throw new Error("The payment window could not load. Disable blockers and try again.");
       const proof = await new Promise<RazorpayPayment | null>(resolve => {
@@ -51,7 +53,10 @@ export function PassCards({ onDone }: { onDone?: () => void }) {
         checkout.on("payment.failed", () => resolve(null));
         checkout.open();
       });
-      return proof ? api("/billing/pass/verify", passState, proof) : null;
+      if (!proof) return null;
+      const result = await api("/billing/pass/verify", passState, proof);
+      trackPurchase(proof.razorpay_payment_id, choice.price_inr, `${choice.days}-day pass`);
+      return result;
     },
     onSuccess: result => { if (result?.premium_until) onDone?.(); },
     onSettled: () => Promise.all([client.invalidateQueries({ queryKey: ["account"] }), client.invalidateQueries({ queryKey: ["billing"] })]),

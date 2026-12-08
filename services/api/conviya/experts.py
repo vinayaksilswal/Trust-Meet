@@ -17,13 +17,14 @@ from math import ceil
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from . import meta
 from .config import settings
 from .conversations import EligibleUser, ReportInput, blocked, close_configured_media, configured_media_grant
 from .eligibility import eligible
@@ -173,7 +174,7 @@ async def my_profile(user: CurrentUser, db: Db):
 
 
 @router.post("/me")
-async def apply(payload: Application, user: EligibleUser, db: Db):
+async def apply(payload: Application, request: Request, user: EligibleUser, db: Db):
     """Apply, or update an application or profile. Only the rate and availability skip review."""
     require_experts()
     await throttle("experts:apply", str(user.id), 20, 3600)
@@ -194,6 +195,9 @@ async def apply(payload: Application, user: EligibleUser, db: Db):
     else:
         profile = ExpertProfile(user_id=user.id, rate_paise=payload.rate_inr * 100, status="pending", **values)
         db.add(profile)
+        await db.commit()
+        await meta.send(request, "SubmitApplication", f"expert-{profile.id}", user, content="Expert application")
+        return own(profile)
     await db.commit()
     return own(profile)
 

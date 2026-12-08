@@ -9,6 +9,7 @@ import Script from "next/script";
 import { useState } from "react";
 import { api, errorMessage, useAccount } from "@/lib/client";
 import { site } from "@/lib/site";
+import { track, trackPurchase } from "./tracking";
 import { PassCards, useOfferSeen } from "./premium";
 
 type RazorpayResponse = { razorpay_payment_id: string; razorpay_subscription_id: string; razorpay_signature: string };
@@ -76,6 +77,8 @@ export function PlusAction() {
   const upgrade = useMutation({
     mutationFn: async () => {
       const order = await api("/billing/subscribe", checkout, {});
+      const price = plan.data?.plan.price_inr ?? site.plusPrice;
+      track("InitiateCheckout", { value: price, currency: "INR", content_name: "Plus" });
       if (!window.Razorpay) throw new Error("The payment window could not load. Disable blockers and try again.");
       const proof = await new Promise<RazorpayResponse | null>((resolve) => {
         const instance = new window.Razorpay!({
@@ -88,7 +91,9 @@ export function PlusAction() {
         instance.open();
       });
       if (!proof) return null;
-      return api("/billing/verify", billingState, proof);
+      const result = await api("/billing/verify", billingState, proof);
+      if (result.plus) trackPurchase(proof.razorpay_payment_id, price, "Plus", "Subscribe");
+      return result;
     },
     onSettled: refresh,
   });

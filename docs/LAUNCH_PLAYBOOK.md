@@ -45,6 +45,43 @@ How a call is charged:
 
 **Before you scale it, talk to a CA** about GST on Trust Meet's share and on wallet top-ups, and about TDS on payments to experts (section 194-O for e-commerce operators). The wallet is "closed" (spendable only on Trust Meet, not withdrawable), which keeps it outside RBI's prepaid-instrument licensing; keep it that way.
 
+## 2b. Meta (Facebook and Instagram) ads
+
+**Do not start paid ads until these are done.** Meta and Razorpay both review the site, and ads that land on a site with placeholder legal pages get rejected or the ad account gets restricted:
+
+1. Fill in `NEXT_PUBLIC_OPERATOR_*` in Vercel so Terms, Privacy, Refunds and Contact show your real business name, address, support email and phone, and grievance officer.
+2. Connect your own domain (Meta's domain verification and Razorpay both expect one you own), then set `NEXT_PUBLIC_SITE_URL`, `WEB_ORIGIN` and `NEXT_PUBLIC_SITE_INDEXABLE=true`.
+3. Switch on payments with Razorpay live keys (section 2) and make one real purchase and refund yourself.
+4. Staff moderation (section 3). Paid traffic brings reports quickly.
+
+**Measurement setup (about 15 minutes):**
+
+1. In Meta Events Manager create a dataset (pixel). Put its ID in Vercel as both `NEXT_PUBLIC_META_PIXEL_ID` (website) and `META_PIXEL_ID` (API).
+2. In the dataset's Settings, generate a Conversions API access token and set it as `META_CAPI_TOKEN` on the API only. Never put it in a `NEXT_PUBLIC_` variable.
+3. To check it works, copy the code from Events Manager > Test events into `META_TEST_EVENT_CODE`, redeploy, accept all cookies on the site, sign up and buy the cheapest pass. You should see each event twice (browser and server) marked as deduplicated. Then remove `META_TEST_EVENT_CODE` and redeploy.
+4. Verify your domain in Business Settings > Brand safety > Domains.
+
+Events sent (only for visitors who choose "Accept all" in the cookie banner):
+
+| Event | When | Value |
+|---|---|---|
+| PageView | Every page | |
+| CompleteRegistration | Account created | |
+| InitiateCheckout | Payment window opened | Price |
+| Purchase | Day pass or wallet top-up paid | Amount in INR |
+| Subscribe | Plus started | Plus price |
+| SubmitApplication | Expert applied | |
+
+**Tag every ad link** so the console funnel shows which campaign brings paying users: `https://your-domain/experts?utm_source=facebook&utm_medium=paid&utm_campaign=experts-dec`. In Meta you can put this in the ad's URL parameters field as `utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}`. Ad clicks without tags are still counted as `facebook`. Open Console > Funnel and pick a source to see its funnel; the "Sign-ups by ad source" table compares sources.
+
+**Ad policy: what to promote.** Meta treats apps for meeting strangers as dating and requires written permission before dating ads run (apply through Meta's dating ads permission form, with your business details and safety measures). Until you have it:
+
+- Advertise **Expert Sessions** ("Talk to a verified career coach for ₹10 a minute") and **Communities**, which are not dating. Land them on `/experts` or a community page.
+- Never show or imply flirting, romance, "meet girls", or adult content; never target under 18s (set the age to 18+ in every ad set).
+- Recruit experts with "Earn by the minute sharing what you know" ads to `/experts/studio`, optimised for the SubmitApplication event.
+
+**A sensible first test:** ₹500 to ₹1,000 a day, India, 18 to 45, one campaign optimised for CompleteRegistration for the first week (Purchase needs about 50 events a week before Meta can optimise for it), 3 to 4 creatives. After a week, compare cost per sign-up and the paid rate per campaign in the console, keep the winners, and switch the campaign to Purchase once purchases are steady.
+
 ## 3. Be ready for the traffic you ask for
 
 - **Moderation must be staffed before promotion.** Every comparison page says reports are reviewed by a moderation team. Grant moderator accounts (`python -m conviya.moderation_ops grant --role moderator`) and check the console queue daily, suspected-minor reports first.

@@ -19,6 +19,8 @@ export const site = {
   url: publicUrl(process.env.NEXT_PUBLIC_SITE_URL),
   // Search indexing stays off until the production domain is ready to be crawled.
   indexable: process.env.NEXT_PUBLIC_SITE_INDEXABLE === "true" && !!publicUrl(process.env.NEXT_PUBLIC_SITE_URL),
+  // Meta (Facebook and Instagram) pixel, loaded only for visitors who accept advertising cookies.
+  metaPixelId: /^\d{10,20}$/.test(process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "") ? process.env.NEXT_PUBLIC_META_PIXEL_ID! : null,
   adsenseClient: /^ca-pub-\d{10,20}$/.test(process.env.NEXT_PUBLIC_ADSENSE_CLIENT ?? "") ? process.env.NEXT_PUBLIC_ADSENSE_CLIENT! : null,
   adsenseSlot: /^\d{6,16}$/.test(process.env.NEXT_PUBLIC_ADSENSE_SLOT ?? "") ? process.env.NEXT_PUBLIC_ADSENSE_SLOT! : null,
   plusPrice: Number.parseInt(process.env.NEXT_PUBLIC_PLUS_PRICE_INR ?? "499", 10) || 499,

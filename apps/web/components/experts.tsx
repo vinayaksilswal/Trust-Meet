@@ -11,6 +11,7 @@ import { z } from "zod";
 import { ApiError, api, errorMessage, useAccount } from "@/lib/client";
 import { AgeCheck } from "./age-check";
 import { Call } from "./call";
+import { track } from "./tracking";
 import { TopUp, inr, useWallet } from "./wallet";
 
 const ADVICE_ONLY = new Set(["health", "wellness", "legal"]);
@@ -231,7 +232,10 @@ function Application({ studio, onSaved }: { studio: z.infer<typeof expertStudio>
       experience_years: Number(form.get("experience_years")), qualifications: form.get("qualifications"),
       payout_upi: form.get("payout_upi"), rate_inr: Number(form.get("rate_inr")), agree: form.get("agree") === "on",
     }),
-    onSuccess: onSaved,
+    onSuccess: saved => {
+      if (!current) track("SubmitApplication", { content_name: "Expert application" }, "expert-" + saved.id);
+      onSaved();
+    },
   });
   const [low, high] = studio.rate_range_inr;
   const share = rate - (rate * studio.fee_percent) / 100;

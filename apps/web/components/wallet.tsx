@@ -10,6 +10,7 @@ import { useState } from "react";
 import { api, errorMessage, useAccount } from "@/lib/client";
 import { site } from "@/lib/site";
 import { AgeCheck } from "./age-check";
+import { track, trackPurchase } from "./tracking";
 
 type RazorpayPayment = { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string };
 type RazorpayWindow = { open(): void; on(event: string, handler: () => void): void };
@@ -30,6 +31,7 @@ export function TopUp({ suggest, onDone }: { suggest?: number; onDone?: () => vo
   const add = useMutation({
     mutationFn: async (amount: number) => {
       const order = await api("/wallet/topup", passOrder, { amount_inr: amount });
+      track("InitiateCheckout", { value: amount, currency: "INR", content_name: "Wallet top-up" });
       const Razorpay = (window as unknown as { Razorpay?: new (options: Record<string, unknown>) => RazorpayWindow }).Razorpay;
       if (!Razorpay) throw new Error("The payment window could not load. Disable blockers and try again.");
       const proof = await new Promise<RazorpayPayment | null>(resolve => {
@@ -42,7 +44,10 @@ export function TopUp({ suggest, onDone }: { suggest?: number; onDone?: () => vo
         checkout.on("payment.failed", () => resolve(null));
         checkout.open();
       });
-      return proof ? api("/wallet/topup/verify", walletBalance, proof) : null;
+      if (!proof) return null;
+      const result = await api("/wallet/topup/verify", walletBalance, proof);
+      trackPurchase(proof.razorpay_payment_id, amount, "Wallet top-up");
+      return result;
     },
     onSuccess: result => { if (result) onDone?.(); },
     onSettled: () => client.invalidateQueries({ queryKey: ["wallet"] }),

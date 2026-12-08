@@ -4,6 +4,7 @@ from email.message import EmailMessage
 import json
 import logging
 import smtplib
+from types import SimpleNamespace
 import ssl
 from typing import Annotated
 from urllib.error import HTTPError
@@ -17,8 +18,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from . import meta
 from .config import settings
-from .models import AccountToken, LoginSession, User
+from .models import AccountToken, LoginSession, SignupSource, User
 from .runtime import client_key, database, digest, new_token, now, throttle
 from .site import require_open
 
@@ -41,8 +43,19 @@ class Credentials(BaseModel):
     password: Password
 
 
+Tag = Annotated[str, StringConstraints(strip_whitespace=True, max_length=64, pattern=r"^[A-Za-z0-9._+ -]*$")]
+
+
+class Source(BaseModel):
+    """The first ad or link the visitor arrived by (UTM tags), kept by the browser until sign-up."""
+    source: Tag
+    medium: Tag = ""
+    campaign: Tag = ""
+
+
 class Registration(Credentials):
     display_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
+    source: Source | None = None
 
 
 class Address(BaseModel):
@@ -143,8 +156,13 @@ async def register(payload: Registration, request: Request, db: Db):
     statement = insert(User).values(
         email=payload.email.casefold(), display_name=payload.display_name, password_hash=password_hash
     )
-    await db.execute(statement.on_conflict_do_nothing(index_elements=[User.email]))
+    created = await db.scalar(statement.on_conflict_do_nothing(index_elements=[User.email]).returning(User.id))
+    if created and payload.source and payload.source.source:
+        db.add(SignupSource(user_id=created, source=payload.source.source.casefold(),
+                            medium=payload.source.medium.casefold(), campaign=payload.source.campaign))
     await db.commit()
+    if created:
+        await meta.send(request, "CompleteRegistration", f"reg-{created}", SimpleNamespace(email=payload.email, id=created))
     return {"message": "You can sign in now with your email and password."}
 
 

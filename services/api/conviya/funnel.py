@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .entitlements import PAID_STATES
 from .experts_models import WalletTopup
-from .models import Conversation, Eligibility, FunnelEvent, Participant, PassOrder, Subscription, User
+from .models import Conversation, Eligibility, FunnelEvent, Participant, PassOrder, SignupSource, Subscription, User
 from .runtime import now
 
 OFFER_SEEN = "offer_seen"
@@ -25,10 +25,21 @@ async def record(db: AsyncSession, user_id, name: str = OFFER_SEEN) -> None:
     await db.execute(insert(FunnelEvent).values(user_id=user_id, name=name).on_conflict_do_nothing())
 
 
-async def cohort(db: AsyncSession, days: int) -> dict:
-    """Of the accounts created in the last `days` days, how many reached each step."""
+DIRECT = "direct"
+
+
+async def cohort(db: AsyncSession, days: int, source: str | None = None) -> dict:
+    """Of the accounts created in the last `days` days (from one ad source, if given), how many reached each step.
+
+    `source` is a UTM source such as "facebook", or "direct" for accounts that arrived without one.
+    """
     since = now() - timedelta(days=days)
-    people = select(User.id).where(User.created_at >= since).scalar_subquery()
+    people_query = select(User.id).where(User.created_at >= since)
+    if source == DIRECT:
+        people_query = people_query.where(User.id.not_in(select(SignupSource.user_id)))
+    elif source:
+        people_query = people_query.where(User.id.in_(select(SignupSource.user_id).where(SignupSource.source == source)))
+    people = people_query.scalar_subquery()
 
     calls = (select(Participant.user_id, func.count().label("calls"),
                     func.count(distinct(cast(func.timezone(IST, Conversation.started_at), Date))).label("days"))
@@ -69,7 +80,16 @@ async def cohort(db: AsyncSession, days: int) -> dict:
                        "of_signups": round(count / first, 4) if first else None,
                        "base": base, "base_label": labels.get(base),
                        "of_base": round(count / counts[base], 4) if base and counts[base] else None})
-    return {"days": days, "steps": result, "generated_at": now()}
+    paid_any = or_(User.id.in_(paid_pass), User.id.in_(paid_plus), User.id.in_(paid_wallet))
+    everyone = select(User.id).where(User.created_at >= since)
+    name = func.coalesce(SignupSource.source, DIRECT)
+    by_source = (await db.execute(
+        select(name, func.count(User.id), func.count(User.id).filter(paid_any))
+        .select_from(User).outerjoin(SignupSource, SignupSource.user_id == User.id)
+        .where(User.id.in_(everyone)).group_by(name).order_by(func.count(User.id).desc()).limit(20))).all()
+    return {"days": days, "source": source, "steps": result, "generated_at": now(),
+            "sources": [{"source": label, "signups": signups, "paid": paid,
+                         "paid_rate": round(paid / signups, 4) if signups else None} for label, signups, paid in by_source]}
 
 
 BASE = {"verified": "signed_up", "first_call": "verified", "engaged": "first_call", "returned": "first_call",

@@ -9,13 +9,13 @@ import logging
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import billing
+from . import billing, meta
 from .config import settings
 from .eligibility import require_eligible
 from .experts_models import Wallet, WalletEntry, WalletTopup
@@ -119,7 +119,7 @@ async def topup(payload: TopupChoice, user: CurrentUser, db: Db):
 
 
 @router.post("/topup/verify")
-async def verify_topup(payload: billing.PassProof, user: CurrentUser, db: Db):
+async def verify_topup(payload: billing.PassProof, request: Request, user: CurrentUser, db: Db):
     billing.require_billing()
     await throttle("billing:verify", str(user.id), 20, 3600)
     topup = await db.get(WalletTopup, payload.razorpay_order_id, with_for_update=True)
@@ -133,4 +133,6 @@ async def verify_topup(payload: billing.PassProof, user: CurrentUser, db: Db):
         await db.rollback()
         raise HTTPException(503, "Payment received. Your balance will update in a few minutes.") from err
     await db.commit()
+    await meta.send(request, "Purchase", payload.razorpay_payment_id, user,
+                    topup.amount_paise / 100, "Wallet top-up")
     return {"balance_inr": rupees(await balance(db, user.id))}

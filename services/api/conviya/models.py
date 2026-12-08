@@ -214,6 +214,18 @@ class ModerationAction(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=sa.func.now(), index=True)
 
 
+class SignupSource(Base):
+    """Where a new account came from: the first ad or link (UTM tags) the visitor arrived by."""
+
+    __tablename__ = "signup_sources"
+
+    user_id: Mapped[UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    source: Mapped[str] = mapped_column(sa.String(64), index=True)
+    medium: Mapped[str] = mapped_column(sa.String(64), server_default="")
+    campaign: Mapped[str] = mapped_column(sa.String(64), server_default="")
+    created_at: Mapped[datetime] = mapped_column(server_default=sa.func.now())
+
+
 class FunnelEvent(Base):
     """The first time an account reached a funnel step that no other table records.
 

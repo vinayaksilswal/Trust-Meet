@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { credentials, message, registration, token } from "@conviya/contracts";
+import { credentials, message, registration, session, token } from "@conviya/contracts";
 import { Field, Notice } from "@conviya/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,6 +11,7 @@ import { api, errorMessage, useAccount } from "@/lib/client";
 import { PlusAction } from "./pricing";
 import { AgeCheck } from "./age-check";
 import { InvitePanel } from "./referrals";
+import { signupSource, track } from "./tracking";
 
 export type AccountAction = "settings" | "login" | "register" | "recover" | "reset";
 const titles = {
@@ -31,11 +32,14 @@ function AccountForm({ action }: { action: Exclude<AccountAction, "settings"> })
       switch (action) {
         case "register": {
           const details = registration.parse(fields);
-          const created = await api("/auth/register", message, details);
+          const created = await api("/auth/register", message, { ...details, source: signupSource() });
           // Sign straight in with the password just chosen. If the email already had an account
           // with a different password, this fails like any sign-in, so nothing extra is revealed.
           try {
             await api("/auth/login", message, { email: details.email, password: details.password });
+            // Same event ID as the server's Conversions API event, so Meta counts the sign-up once.
+            const me = await api("/me", session).catch(() => null);
+            if (me) track("CompleteRegistration", {}, "reg-" + me.id);
             return { ...created, signedIn: true };
           } catch {
             return created;

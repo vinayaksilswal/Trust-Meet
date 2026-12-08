@@ -10,6 +10,7 @@ import { site } from "@/lib/site";
 import { ConsentBanner } from "./ads";
 import { ReferralClaimer } from "./referrals";
 import { SiteBanner } from "./site-banner";
+import { Tracking } from "./tracking";
 import { OnlineBadge } from "@/lib/presence";
 
 export const modules = [
@@ -95,6 +96,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <p className="footer-base">© {new Date().getFullYear()} {site.operator.legalName}. For adults 18+ only. Emergency in India: 112 · Cybercrime: 1930</p>
       </footer>}
       <ConsentBanner />
+      <Tracking />
       <ReferralClaimer />
     </div>
   </div>;

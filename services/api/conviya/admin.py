@@ -151,9 +151,10 @@ async def timeseries(admin: Admin, db: Db, days: Annotated[int, Query(ge=7, le=9
 
 
 @router.get("/funnel")
-async def funnel_report(admin: Admin, db: Db, days: Annotated[int, Query(ge=7, le=90)] = 30):
+async def funnel_report(admin: Admin, db: Db, days: Annotated[int, Query(ge=7, le=90)] = 30,
+                        source: Annotated[str, Query(max_length=64, pattern=r"^[a-z0-9._+ -]*$")] = ""):
     """Of the accounts created in the last `days` days, how many reached each step to payment."""
-    return await funnel.cohort(db, days)
+    return await funnel.cohort(db, days, source or None)
 
 
 @router.get("/health")

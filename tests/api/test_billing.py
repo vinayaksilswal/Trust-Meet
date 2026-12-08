@@ -74,17 +74,17 @@ def test_checkout_signature_is_verified_and_state_comes_from_razorpay(monkeypatc
 
     async def exercise():
         with pytest.raises(HTTPException) as rejected:
-            await billing.verify(proof("0" * 64), user, db)
+            await billing.verify(proof("0" * 64), None, user, db)
         assert rejected.value.status_code == 400
         remote.assert_not_awaited()
-        result = await billing.verify(proof(sign(config.razorpay_key_secret, b"pay_sample|sub_sample")), user, db)
+        result = await billing.verify(proof(sign(config.razorpay_key_secret, b"pay_sample|sub_sample")), None, user, db)
         assert result["plus"] is True
         remote.assert_awaited_once_with("GET", "/subscriptions/sub_sample")
         assert int(subscription.current_end.timestamp()) == renews
 
         remote.return_value = {"id": "sub_sample", "plan_id": "plan_other", "status": "active"}
         with pytest.raises(HTTPException) as mismatch:
-            await billing.verify(proof(sign(config.razorpay_key_secret, b"pay_sample|sub_sample")), user, db)
+            await billing.verify(proof(sign(config.razorpay_key_secret, b"pay_sample|sub_sample")), None, user, db)
         assert mismatch.value.status_code == 503
         db.rollback.assert_awaited()
 

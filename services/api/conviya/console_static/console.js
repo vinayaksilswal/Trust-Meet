@@ -150,6 +150,7 @@ function overview(panel) {
 
 // ---------- Funnel ----------
 let funnelDays = 30;
+let funnelSource = "";
 const percent = share => share === null || share === undefined ? "—" : `${(share * 100).toFixed(share < 0.1 ? 1 : 0)}%`;
 
 // The CSP blocks style attributes, so widths are set through the CSSOM instead.
@@ -161,7 +162,7 @@ function bar(width) {
 
 function funnelTab(panel) {
   view(panel, async () => {
-    const data = await api(`/admin/funnel?days=${funnelDays}`);
+    const data = await api(`/admin/funnel?${new URLSearchParams({ days: funnelDays, source: funnelSource })}`);
     const steps = data.steps;
     const top = Math.max(steps[0].count, 1);
     // The biggest relative drop between two neighbouring steps, after the first.
@@ -169,10 +170,14 @@ function funnelTab(panel) {
     steps.forEach(step => { if (step.of_base !== null && (!worst || step.of_base < worst.of_base)) worst = step; });
     const range = h("div", { class: "segmented", role: "group", "aria-label": "Sign-up period" }, [7, 30, 90].map(days =>
       h("button", { "aria-pressed": String(funnelDays === days), onClick: () => { funnelDays = days; funnelTab(panel); } }, `${days} days`)));
+    const names = [...new Set([funnelSource, ...data.sources.map(item => item.source)].filter(Boolean))];
+    const pick = h("select", { "aria-label": "Ad source", onChange: event => { funnelSource = event.target.value; funnelTab(panel); } },
+      h("option", { value: "", selected: !funnelSource }, "All sources"),
+      names.map(name => h("option", { value: name, selected: funnelSource === name }, name === "direct" ? "Direct (no ad tag)" : name)));
     return [
       h("section", { class: "section" },
-        h("div", { class: "section-head" }, h("h2", {}, "From sign-up to payment"), range),
-        h("p", { class: "note" }, `People who created an account in the last ${funnelDays} days, and how many of them reached each step so far.`),
+        h("div", { class: "section-head" }, h("h2", {}, "From sign-up to payment"), h("div", { class: "inline" }, pick, range)),
+        h("p", { class: "note" }, `People who created an account in the last ${funnelDays} days${funnelSource ? ` from “${funnelSource}”` : ""}, and how many of them reached each step so far.`),
         steps[0].count === 0 ? notice("No sign-ups in this period yet.") : [
           worst && worst.of_base < 1 && h("p", { class: "notice notice-warn", role: "status" },
             `Biggest drop: of people who “${worst.base_label.toLowerCase()}”, only ${percent(worst.of_base)} go on to “${worst.label.toLowerCase()}”. Improving this step helps sales most.`),
@@ -182,12 +187,18 @@ function funnelTab(panel) {
             h("div", { class: "funnel-rates" }, h("span", {}, `${percent(step.of_signups)} of sign-ups`),
               step.base && h("span", {}, `${percent(step.of_base)} of “${step.base_label.toLowerCase()}”`))))),
         ]),
+      h("section", { class: "section" }, h("h2", {}, "Sign-ups by ad source"),
+        h("p", { class: "note" }, "From the utm_source tag on the link people first arrived by. Tag every ad link, for example ?utm_source=facebook&utm_medium=paid&utm_campaign=launch."),
+        data.sources.length ? table([["Source"], ["Sign-ups", "num"], ["Paid", "num"], ["Paid rate", "num"]], data.sources.map(item => h("tr", {},
+          h("td", {}, item.source === "direct" ? "Direct (no ad tag)" : item.source), h("td", { class: "num" }, number.format(item.signups)),
+          h("td", { class: "num" }, number.format(item.paid)), h("td", { class: "num" }, percent(item.paid_rate)))))
+          : h("div", { class: "empty" }, "No sign-ups in this period yet.")),
       h("section", { class: "section" }, h("h2", {}, "How each step is counted"), h("ul", { class: "note" },
         h("li", {}, "Confirmed 18+: completed the date-of-birth check."),
         h("li", {}, "Had a first call: took part in at least one connected random call, private room or lounge."),
         h("li", {}, "Came back another day: had calls on two or more different days (India time)."),
         h("li", {}, "Saw the paid offer: opened the premium filters offer or the plans page while signed in."),
-        h("li", {}, "Opened checkout: started a day-pass or Plus payment. Paid: completed one."))),
+        h("li", {}, "Opened checkout: started a day-pass, Plus or wallet top-up payment. Paid: completed one."))),
     ];
   });
 }

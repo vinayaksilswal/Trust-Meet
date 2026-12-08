@@ -21,7 +21,7 @@ from pydantic import BaseModel, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
-from . import funnel
+from . import funnel, meta
 from .config import settings
 from .eligibility import require_eligible
 from .experts_models import WalletTopup
@@ -203,7 +203,7 @@ async def buy_pass(payload: PassChoice, user: CurrentUser, db: Db):
 
 
 @router.post("/pass/verify")
-async def verify_pass(payload: PassProof, user: CurrentUser, db: Db):
+async def verify_pass(payload: PassProof, request: Request, user: CurrentUser, db: Db):
     require_billing()
     await throttle("billing:verify", str(user.id), 20, 3600)
     order = await db.get(PassOrder, payload.razorpay_order_id, with_for_update=True)
@@ -217,6 +217,8 @@ async def verify_pass(payload: PassProof, user: CurrentUser, db: Db):
         await db.rollback()
         raise HTTPException(503, "Payment received. Your pass will activate in a few minutes.") from err
     await db.commit()
+    await meta.send(request, "Purchase", payload.razorpay_payment_id, user,
+                    order.amount_paise / 100, f"{order.days}-day pass")
     return {"premium_until": await premium_until(db, user.id)}
 
 
@@ -255,7 +257,7 @@ async def subscribe(user: CurrentUser, db: Db):
 
 
 @router.post("/verify")
-async def verify(payload: CheckoutProof, user: CurrentUser, db: Db):
+async def verify(payload: CheckoutProof, request: Request, user: CurrentUser, db: Db):
     require_billing()
     await throttle("billing:verify", str(user.id), 20, 3600)
     subscription = await db.get(Subscription, user.id, with_for_update=True)
@@ -269,6 +271,9 @@ async def verify(payload: CheckoutProof, user: CurrentUser, db: Db):
         await db.rollback()
         raise HTTPException(503, "Payment received. Your plan will update in a few minutes.") from err
     await db.commit()
+    if is_plus(subscription):
+        await meta.send(request, "Subscribe", payload.razorpay_payment_id, user,
+                        settings.plus_price_inr, "Plus")
     return {"plus": is_plus(subscription), "subscription": describe(subscription)}
 
 

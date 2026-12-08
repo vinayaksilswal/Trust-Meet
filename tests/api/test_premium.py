@@ -82,16 +82,16 @@ def test_paid_pass_extends_access_once_and_needs_a_valid_signature(monkeypatch):
 
     async def exercise():
         with pytest.raises(HTTPException):
-            await billing.verify_pass(proof("0" * 64), SimpleNamespace(id=user), db)
+            await billing.verify_pass(proof("0" * 64), None, SimpleNamespace(id=user), db)
         before = current.ends_at
-        await billing.verify_pass(proof(signature), SimpleNamespace(id=user), db)
+        await billing.verify_pass(proof(signature), None, SimpleNamespace(id=user), db)
         # Stacks on top of the remaining day instead of replacing it.
         assert current.ends_at - before == timedelta(days=3)
-        await billing.verify_pass(proof(signature), SimpleNamespace(id=user), db)
+        await billing.verify_pass(proof(signature), None, SimpleNamespace(id=user), db)
         assert current.ends_at - before == timedelta(days=3)
         assert order.payment_id == "pay_sample" and remote.await_count == 1
         with pytest.raises(HTTPException):
-            await billing.verify_pass(proof(signature), SimpleNamespace(id=uuid4()), db)
+            await billing.verify_pass(proof(signature), None, SimpleNamespace(id=uuid4()), db)
 
     asyncio.run(exercise())
 

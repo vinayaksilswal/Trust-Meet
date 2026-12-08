@@ -97,6 +97,7 @@ export const pages: Record<string, InfoPage> = {
         "Media providers (LiveKit or Cloudflare) that carry live audio, video and messages between participants.",
         "Razorpay for payments and Resend for account emails.",
         "Google AdSense, on pages outside calls for free users. Google may use cookies to serve ads; you can choose non-personalised ads in our cookie banner and manage Google ad settings at adssettings.google.com.",
+        "Meta (Facebook and Instagram), only if you choose \"Accept all\" in our cookie banner: we tell Meta when you sign up or pay, so we can measure our ads. Your email is sent only as a one-way hash, and nothing about your conversations is ever shared.",
         "Law enforcement when required by Indian law.",
       ] },
       { heading: "Your rights", body: [`You can access, correct or erase your personal data and withdraw consent by writing to ${o.grievanceEmail}. We respond within the time required by law. You may also complain to the Data Protection Board of India.`] },

@@ -65,7 +65,7 @@ async function proxy(request: NextRequest, { params }: { params: Promise<{ path:
   const country = request.headers.get("x-vercel-ip-country");
   if (process.env.VERCEL === "1" && country && /^[A-Z]{2}$/.test(country)) headers.set("x-trust-meet-client-country", country);
   const webhook = path.join("/") === "billing/webhook";
-  for (const key of webhook ? ["content-type", ...webhookHeaders] : ["origin", "content-type", "cookie"]) {
+  for (const key of webhook ? ["content-type", ...webhookHeaders] : ["origin", "content-type", "cookie", "user-agent", "referer"]) {
     const value = request.headers.get(key);
     if (value) headers.set(key, value);
   }
