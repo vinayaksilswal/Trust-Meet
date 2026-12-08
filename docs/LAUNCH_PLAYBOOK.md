@@ -36,6 +36,8 @@ How a call is charged:
 
 **Supply first.** A directory with no one online sells nothing. Before promoting Expert Sessions to callers, recruit 10 to 20 experts in two or three categories (careers, learning and fitness are the easiest to start with) and ask them to keep set hours online. Share `/experts/studio` with them: they apply there, set their rate and go online from the same page.
 
+**Experts bring their own clients.** Each approved expert's studio has a share box with their profile link (already tagged `utm_source=expert`), Copy and WhatsApp buttons. The link shows a preview card with their name, field and rate. Ask every expert to post it on WhatsApp, Instagram and LinkedIn when they go live: it is the cheapest way to get paying callers, and the console funnel shows the sign-ups under the `expert` source. Expert pages are also in the sitemap, so they can rank for the expert's name.
+
 **Weekly routine in the console (Experts tab):**
 
 1. Review applications. Check qualifications before approving, and be strictest for healthcare, mental wellness, legal and finance. Reject with a note the applicant will see.
@@ -47,9 +49,11 @@ How a call is charged:
 
 ## 2b. Meta (Facebook and Instagram) ads
 
+**Open Console > Launch first.** It visits the live site and lists every blocker with the exact fix; start ads only when it says ready.
+
 **Do not start paid ads until these are done.** Meta and Razorpay both review the site, and ads that land on a site with placeholder legal pages get rejected or the ad account gets restricted:
 
-1. Fill in `NEXT_PUBLIC_OPERATOR_*` in Vercel so Terms, Privacy, Refunds and Contact show your real business name, address, support email and phone, and grievance officer.
+1. Fill in `NEXT_PUBLIC_OPERATOR_NAME`, `NEXT_PUBLIC_OPERATOR_ADDRESS`, `NEXT_PUBLIC_SUPPORT_EMAIL`, `NEXT_PUBLIC_SUPPORT_PHONE`, `NEXT_PUBLIC_GRIEVANCE_OFFICER`, `NEXT_PUBLIC_GRIEVANCE_EMAIL` and `NEXT_PUBLIC_JURISDICTION` in Vercel so Terms, Privacy, Refunds and Contact show your real details. Console > Launch checks this for you.
 2. Connect your own domain (Meta's domain verification and Razorpay both expect one you own), then set `NEXT_PUBLIC_SITE_URL`, `WEB_ORIGIN` and `NEXT_PUBLIC_SITE_INDEXABLE=true`.
 3. Switch on payments with Razorpay live keys (section 2) and make one real purchase and refund yourself.
 4. Staff moderation (section 3). Paid traffic brings reports quickly.

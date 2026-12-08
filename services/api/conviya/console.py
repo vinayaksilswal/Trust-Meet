@@ -25,7 +25,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import admin, admin_experts, identity, moderation  # noqa: F401  (admin_experts adds routes to admin.router)
+from . import admin, admin_experts, admin_launch, identity, moderation  # noqa: F401  (these add routes to admin.router)
 from .config import settings
 from .models import LoginSession, StaffRole, User
 from .runtime import cache, database, digest, engine, new_token, now

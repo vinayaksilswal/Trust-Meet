@@ -51,7 +51,7 @@ const table = (heads, rows) => h("div", { class: "table-wrap" }, h("table", {},
 
 const state = { user: null, tab: null, timer: null };
 const TABS = {
-  admin: [["overview", "Overview"], ["funnel", "Funnel"], ["experts", "Experts"], ["reports", "Reports"], ["users", "Users"], ["communities", "Communities"],
+  admin: [["launch", "Launch"], ["overview", "Overview"], ["funnel", "Funnel"], ["experts", "Experts"], ["reports", "Reports"], ["users", "Users"], ["communities", "Communities"],
     ["billing", "Billing"], ["controls", "Site controls"], ["health", "System health"], ["audit", "Audit log"]],
   moderator: [["reports", "Reports"], ["accounts", "Accounts"], ["decisions", "Decision log"]],
 };
@@ -441,6 +441,23 @@ function users(panel) {
   detail();
 }
 
+// ---------- Launch readiness ----------
+function launchTab(panel) {
+  view(panel, async () => {
+    const d = await api("/admin/launch");
+    const mark = item => item.ok ? tag("Ready", "ok") : item.blocking ? tag("Blocks launch", "bad") : tag("Recommended", "plus");
+    return [
+      d.ready ? notice(`Ready for paid traffic. Every required check passes on ${d.site}.`)
+        : notice(`${d.blockers} thing${d.blockers === 1 ? "" : "s"} must be fixed on ${d.site} before you spend on ads.`, "warn"),
+      h("ol", { class: "checklist" }, d.checks.map(item => h("li", { class: item.ok ? "done" : "" },
+        h("div", { class: "section-head" }, h("strong", {}, item.label), mark(item)),
+        h("p", { class: "muted" }, item.detail),
+        item.fix && h("p", {}, item.fix)))),
+      h("p", { class: "note" }, `Checked ${when(d.checked_at)} by visiting the live site from this computer. Refresh this tab after each change. Setup steps are in docs/LAUNCH_PLAYBOOK.md.`),
+    ];
+  });
+}
+
 // ---------- Experts ----------
 let expertStatus = "";
 function expertsTab(panel) {
@@ -662,5 +679,5 @@ function audit(panel) {
   });
 }
 
-const VIEWS = { overview, funnel: funnelTab, experts: expertsTab, reports, users, communities: communitiesTab, billing, controls, health, audit, accounts, decisions };
+const VIEWS = { launch: launchTab, overview, funnel: funnelTab, experts: expertsTab, reports, users, communities: communitiesTab, billing, controls, health, audit, accounts, decisions };
 boot();

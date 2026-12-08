@@ -172,3 +172,22 @@ def test_the_funnel_follows_new_accounts_from_sign_up_to_the_paid_offer(console)
     finally:
         newcomer.close()
         admin_site.close()
+
+
+def test_the_launch_check_reads_the_live_site_and_names_what_blocks_paid_traffic(console):
+    database = local_database()
+    admin_site = client()
+    try:
+        boss = adult(admin_site)
+        make_staff(database, boss["id"], "admin")
+        report = console_client(boss).get("admin/launch").json()
+        checks = {item["key"]: item for item in report["checks"]}
+        assert set(checks) == {"site", "legal", "domain", "payments", "plus", "search", "moderation", "reports", "experts"}
+        assert checks["site"]["ok"]  # The local website answers.
+        # Locally there is no domain, no payments and placeholder legal details, so it is not ready, and says how to fix it.
+        assert not report["ready"] and report["blockers"] >= 2
+        for key in ("domain", "payments", "legal"):
+            assert not checks[key]["ok"] and checks[key]["fix"]
+        assert admin_site.get("admin/launch").status_code == 404
+    finally:
+        admin_site.close()

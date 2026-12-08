@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { expert, expertCall, expertDirectory, expertStudio, ownExpert, type Expert, type ExpertCall } from "@conviya/contracts";
 import { Field, Notice } from "@conviya/ui";
-import { ArrowLeft, BadgeCheck, Clock, Languages, Phone, PhoneOff, Star, Wallet as WalletIcon } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Clock, Copy, Languages, MessageCircle, Phone, PhoneOff, Share2, Star, Wallet as WalletIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -91,7 +91,7 @@ export function ExpertProfile({ id }: { id: string }) {
     <div className="expert-card-top"><span className="expert-avatar expert-avatar-lg" aria-hidden="true">{item.name.slice(0, 1)}</span>
       <div><h1>{item.name} <BadgeCheck size={20} aria-label="Verified by Trust Meet" /></h1><p>{item.headline}</p>
         <div className="expert-meta"><Status item={item} /><Rating value={item.rating} count={item.ratings} />
-          <span>{item.category_label}</span><span>{item.experience_years} years’ experience</span></div></div></div>
+          <span>{item.category_label}</span><span>{item.experience_years} year{item.experience_years === 1 ? "" : "s"}’ experience</span></div></div></div>
     <div className="rate-box">
       <div><span className="eyebrow">Rate</span><strong>{inr(item.rate_inr)} per minute</strong>
         <small>Charged per started minute from your wallet. You can end the call at any time.</small></div>
@@ -221,6 +221,33 @@ export function ExpertCallView({ id }: { id: string }) {
 }
 
 // ---------- The expert's own studio: apply, then take calls ----------
+
+/** The expert's own booking link, ready to share with their clients and followers. */
+function ShareKit({ id, name, headline, rate }: { id: string; name: string; headline: string; rate: number }) {
+  const [copied, setCopied] = useState(false);
+  const [origin, setOrigin] = useState("");
+  const [canShare, setCanShare] = useState(false);
+  useEffect(() => { setOrigin(window.location.origin); setCanShare("share" in navigator); }, []);
+  // Tagged so the console shows how many sign-ups and payments each expert brings.
+  const link = `${origin}/experts/${id}?utm_source=expert&utm_medium=share&utm_campaign=${id.slice(0, 8)}`;
+  const text = `Book a one-to-one video call with me on Trust Meet: ${headline}. ${inr(rate)}/min, pay only for the minutes we talk. ${link}`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 2500); } catch { setCopied(false); }
+  };
+  const share = async () => {
+    try { await navigator.share({ title: `${name} on Trust Meet`, text, url: link }); } catch { /* Closed without sharing. */ }
+  };
+  return <div className="share-kit">
+    <div><strong><Share2 size={16} /> Bring your own clients</strong>
+      <small>Share your page on WhatsApp, Instagram or LinkedIn. People who sign up from it can call you straight away, and your page shows a preview card with your name and rate.</small></div>
+    <input className="share-link" readOnly value={link} aria-label="Your profile link" onFocus={event => event.target.select()} />
+    <div className="action-row">
+      <button type="button" className="button button-outline" onClick={() => void copy()}><Copy size={16} /> {copied ? "Link copied" : "Copy link"}</button>
+      <a className="button button-primary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} /> Share on WhatsApp</a>
+      {canShare && <button type="button" className="button button-ghost" onClick={() => void share()}>More…</button>}
+    </div>
+  </div>;
+}
 
 function Application({ studio, onSaved }: { studio: z.infer<typeof expertStudio>; onSaved: () => void }) {
   const current = studio.profile;
@@ -358,6 +385,7 @@ export function ExpertStudio() {
       <div><span>To be paid</span><strong>{inr(profile.owed_inr)}</strong><small>Paid out {inr(profile.paid_out_inr)} to {profile.payout_upi}</small></div>
       <div><span>Rating</span><strong>{profile.rating ? `${profile.rating.toFixed(1)} ★` : "—"}</strong><small>{profile.ratings} ratings</small></div>
     </div>
+    <ShareKit id={profile.id} name={profile.name} headline={profile.headline} rate={profile.rate_inr} />
     <p className="pass-note">Earnings are paid to your UPI ID every week. Payment, video and support costs are covered by Trust Meet’s {data.fee_percent}% share.</p>
     <div className="action-row">
       <Link className="button button-outline" href={"/experts/" + profile.id}>See your public profile</Link>
