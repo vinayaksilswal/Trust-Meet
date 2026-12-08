@@ -21,7 +21,7 @@ export const site = {
   indexable: process.env.NEXT_PUBLIC_SITE_INDEXABLE === "true" && !!publicUrl(process.env.NEXT_PUBLIC_SITE_URL),
   adsenseClient: /^ca-pub-\d{10,20}$/.test(process.env.NEXT_PUBLIC_ADSENSE_CLIENT ?? "") ? process.env.NEXT_PUBLIC_ADSENSE_CLIENT! : null,
   adsenseSlot: /^\d{6,16}$/.test(process.env.NEXT_PUBLIC_ADSENSE_SLOT ?? "") ? process.env.NEXT_PUBLIC_ADSENSE_SLOT! : null,
-  plusPrice: Number.parseInt(process.env.NEXT_PUBLIC_PLUS_PRICE_INR ?? "199", 10) || 199,
+  plusPrice: Number.parseInt(process.env.NEXT_PUBLIC_PLUS_PRICE_INR ?? "499", 10) || 499,
   // Legal operator details appear in the Terms, Contact and Grievance pages and are
   // required for Razorpay activation and the IT Rules, 2021. Replace every placeholder.
   operator: {

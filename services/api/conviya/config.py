@@ -45,10 +45,10 @@ class Settings(BaseSettings):
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
     razorpay_plus_plan_id: str = ""
-    plus_price_inr: int = 199
-    pass_price_1d_inr: int = 999
-    pass_price_3d_inr: int = 1999
-    pass_price_7d_inr: int = 2999
+    plus_price_inr: int = 499
+    pass_price_1d_inr: int = 39
+    pass_price_3d_inr: int = 89
+    pass_price_7d_inr: int = 179
     # Development has no edge geolocation, so local users report this country.
     dev_country: str = "IN"
 

@@ -20,9 +20,9 @@ Nothing can rank while robots.txt says `Disallow: /`. That stays until these are
 1. **You:** finish Razorpay KYC. Razorpay checks `/terms`, `/privacy`, `/refunds` and `/contact`, so step 1.2 comes first.
 2. **You:** add the live Razorpay keys, plan ID and webhook secret in Vercel, as listed in [Payments](PAYMENTS.md). Make one real ₹ purchase yourself and refund it.
 
-Revenue today comes from premium passes (gender filter, region filter, priority matching), Plus (₹199 a month: the same filters all month, plus no ads) and, later, AdSense.
+Revenue today comes from premium passes (gender filter, region filter, priority matching), Plus (₹499 a month: the same filters all month, plus no ads) and, later, AdSense.
 
-**Check your prices before launch.** The defaults are ₹999 for one day, ₹1,999 for three and ₹2,999 for seven, while Plus is ₹199 a month and includes the same filters. At those prices almost nobody will buy a pass. Set `PASS_PRICE_1D_INR`, `PASS_PRICE_3D_INR`, `PASS_PRICE_7D_INR` and `PLUS_PRICE_INR` in Vercel to prices that make sense side by side, then watch the funnel.
+**Prices.** Passes are ₹39 for one day, ₹89 for three and ₹179 for seven; Plus is ₹499 a month. Change them with `PASS_PRICE_1D_INR`, `PASS_PRICE_3D_INR`, `PASS_PRICE_7D_INR`, `PLUS_PRICE_INR` and `NEXT_PUBLIC_PLUS_PRICE_INR` in Vercel, and keep the Razorpay Plus plan at the same price. Watch the funnel after any change.
 
 ## 3. Be ready for the traffic you ask for
 
