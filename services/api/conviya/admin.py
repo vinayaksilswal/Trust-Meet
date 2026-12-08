@@ -36,6 +36,7 @@ from .presence import online_count
 from .rooms_models import PrivateRoom, RoomReport
 from .runtime import MAINTENANCE_KEY, cache, now, throttle
 from .site import KEY as CONTROLS_KEY, Controls, controls, forget
+from .wallet import balance as wallet_balance, rupees
 
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -260,6 +261,7 @@ async def user_detail(user_id: UUID, admin: Admin, db: Db):
             "invited": await count(db, Referral, Referral.inviter_id == user.id),
             "invited_by": invited_by,
         },
+        "wallet_inr": rupees(await wallet_balance(db, user.id)),
         "communities": [{"slug": slug, "name": name, "role": role, "state": state} for slug, name, role, state in memberships],
         "reports": [{"category": report.category, "state": report.state, "created_at": report.created_at, "reporter": name}
                     for report, name in reports],

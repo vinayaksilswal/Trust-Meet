@@ -37,6 +37,7 @@ async function api(path, body) {
 
 const number = new Intl.NumberFormat("en-IN");
 const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+const rupees2 = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 const compact = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 });
 const when = iso => iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "—";
 const date = iso => iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—";
@@ -50,7 +51,7 @@ const table = (heads, rows) => h("div", { class: "table-wrap" }, h("table", {},
 
 const state = { user: null, tab: null, timer: null };
 const TABS = {
-  admin: [["overview", "Overview"], ["funnel", "Funnel"], ["reports", "Reports"], ["users", "Users"], ["communities", "Communities"],
+  admin: [["overview", "Overview"], ["funnel", "Funnel"], ["experts", "Experts"], ["reports", "Reports"], ["users", "Users"], ["communities", "Communities"],
     ["billing", "Billing"], ["controls", "Site controls"], ["health", "System health"], ["audit", "Audit log"]],
   moderator: [["reports", "Reports"], ["accounts", "Accounts"], ["decisions", "Decision log"]],
 };
@@ -383,6 +384,7 @@ function users(panel) {
       const note = h("input", { maxLength: 400, placeholder: "Optional", id: "audit-note" });
       const days = h("select", { "aria-label": "Premium days to grant" }, ["1", "3", "7", "30", "90"].map(value => h("option", { value, selected: value === "3" }, `${value} ${value === "1" ? "day" : "days"}`)));
       const error = h("div", { "aria-live": "polite" });
+      const walletAmount = h("input", { type: "number", step: "1", min: "-100000", max: "100000", placeholder: "₹ e.g. 100 or -100", "aria-label": "Wallet change in rupees", class: "shrink" });
       const act = async (path, body, button) => {
         button.disabled = true;
         try { await api(`/admin/users/${id}/${path}`, body); load(); detail(); }
@@ -396,12 +398,20 @@ function users(panel) {
           d.eligibility.verified && tag("18+ verified", "ok"), d.plan.plus && tag("Plus", "plus"), a.staff_role && tag("Staff: " + a.staff_role)),
         h("dl", { class: "facts" }, [["Joined", date(a.created_at)], ["Premium until", d.plan.premium_until ? when(d.plan.premium_until) : "—"],
           ["Calls", d.activity.calls], ["Posts / comments", `${d.activity.posts} / ${d.activity.comments}`],
-          ["Invited", d.activity.invited], ["Invited by", d.activity.invited_by || "—"]].map(([term, value]) => h("div", {}, h("dt", {}, term), h("dd", {}, value)))),
+          ["Invited", d.activity.invited], ["Invited by", d.activity.invited_by || "—"], ["Wallet", rupees2.format(d.wallet_inr)]].map(([term, value]) => h("div", {}, h("dt", {}, term), h("dd", {}, value)))),
         a.staff_role ? h("p", { class: "note" }, "Staff accounts are managed from the operator CLI.") : h("div", { class: "actions-box" },
           h("label", { class: "field", for: "audit-note" }, "Note for the audit log", note),
           h("div", { class: "inline" }, days,
             h("button", { class: "button button-outline button-small", onClick: event => act("premium", { days: Number(days.value), note: note.value }, event.currentTarget) }, "Grant premium"),
             d.plan.premium_until && !d.plan.plus && h("button", { class: "button button-ghost button-small", onClick: event => act("premium/revoke", { note: note.value }, event.currentTarget) }, "End premium")),
+          h("div", { class: "inline" }, walletAmount,
+            h("button", { class: "button button-outline button-small", onClick: event => {
+              const amount = Number(walletAmount.value);
+              if (!Number.isInteger(amount) || amount === 0) { error.replaceChildren(notice("Enter whole rupees, negative to take money out.", "error")); return; }
+              if (note.value.trim().length < 3) { error.replaceChildren(notice("Write a note for the audit log, such as the reason.", "error")); return; }
+              if (confirm(`${amount > 0 ? "Add" : "Take"} ${rupees.format(Math.abs(amount))} ${amount > 0 ? "to" : "from"} ${a.name}'s wallet?`))
+                act("wallet", { amount_inr: amount, note: note.value }, event.currentTarget);
+            } }, "Adjust wallet")),
           a.status === "suspended"
             ? h("button", { class: "button button-primary button-small", onClick: event => act("reinstate", { note: note.value }, event.currentTarget) }, "Reinstate account")
             : h("button", { class: "button button-danger button-small", onClick: event => confirm(`Suspend ${a.name}? They are signed out and removed from calls now.`) && act("suspend", { note: note.value }, event.currentTarget) }, "Suspend account"),
@@ -418,6 +428,74 @@ function users(panel) {
   panel.replaceChildren(split);
   load();
   detail();
+}
+
+// ---------- Experts ----------
+let expertStatus = "";
+function expertsTab(panel) {
+  clearInterval(state.timer);
+  const list = h("div", {});
+  const status = h("select", { "aria-label": "Expert status" }, [["", "All experts"], ["pending", "Waiting for review"], ["approved", "Approved"], ["rejected", "Rejected"], ["suspended", "Suspended"]].map(([value, label]) =>
+    h("option", { value, selected: expertStatus === value }, label)));
+  async function load() {
+    expertStatus = status.value;
+    try {
+      const d = await api(`/admin/experts?status=${expertStatus}`);
+      const s = d.summary;
+      const summary = h("div", { class: "stat-row" },
+        stat("Waiting for review", number.format(s.pending), `${number.format(s.approved)} approved`, s.pending > 0),
+        stat("Calls open now", number.format(s.open_calls)),
+        stat("Call revenue", rupees2.format(s.call_revenue_inr), `${number.format(s.minutes)} minutes · Trust Meet kept ${rupees2.format(s.platform_fee_inr)}`),
+        stat("Owed to experts", rupees2.format(s.owed_inr), "Pay by UPI, then record it below", s.owed_inr > 0),
+        stat("Wallet top-ups", rupees2.format(s.topups_inr), "All paid top-ups"));
+      const rows = d.experts.map(item => {
+        const note = h("input", { maxLength: 400, placeholder: "Note (shown to the expert if rejected)", "aria-label": `Review note for ${item.name}` });
+        const amount = h("input", { type: "number", min: "1", step: "1", placeholder: "₹", "aria-label": `Payout amount for ${item.name}`, class: "shrink" });
+        const reference = h("input", { maxLength: 80, placeholder: "UPI reference", "aria-label": `Payout reference for ${item.name}` });
+        const error = h("div", { "aria-live": "polite" });
+        const act = async (path, body, button) => {
+          button.disabled = true;
+          try { await api(`/admin/experts/${item.id}/${path}`, body); load(); }
+          catch (err) { error.replaceChildren(notice(err.message, "error")); button.disabled = false; }
+        };
+        const decide = decision => event => act("review", { decision, note: note.value }, event.currentTarget);
+        return h("article", { class: "card expert-card" },
+          h("div", { class: "section-head" },
+            h("div", {}, h("h3", {}, item.name), h("p", { class: "muted" }, `${item.headline} · ${item.category_label} · ${item.email}`)),
+            h("div", { class: "tags" },
+              tag({ pending: "Waiting for review", approved: "Approved", rejected: "Rejected", suspended: "Suspended" }[item.status], { approved: "ok", pending: "plus", rejected: "bad", suspended: "bad" }[item.status]),
+              item.online && tag("Online", "ok"), item.reports > 0 && tag(`${item.reports} report${item.reports === 1 ? "" : "s"}`, "bad"))),
+          h("dl", { class: "facts" }, [["Rate", `${rupees.format(item.rate_inr)}/min`], ["Experience", `${item.experience_years} years`],
+            ["Languages", item.languages.join(", ")], ["Applied", date(item.created_at)], ["Minutes taken", number.format(item.minutes_total)],
+            ["Rating", item.rating ? `${item.rating} ★ (${item.ratings})` : "—"], ["Earned", rupees2.format(item.earned_inr)],
+            ["Paid out", rupees2.format(item.paid_out_inr)], ["Owed", rupees2.format(item.owed_inr)], ["Payout UPI", item.payout_upi]]
+            .map(([term, value]) => h("div", {}, h("dt", {}, term), h("dd", {}, value)))),
+          h("details", {}, h("summary", {}, "About and qualifications"),
+            h("p", { class: "prewrap" }, item.bio), h("h4", {}, "Qualifications (check these before approving)"), h("p", { class: "prewrap" }, item.qualifications)),
+          item.review_note && h("p", { class: "note" }, `Last note: ${item.review_note}`),
+          h("div", { class: "actions-box" },
+            note,
+            h("div", { class: "row-actions" },
+              item.status !== "approved" && h("button", { class: "button button-primary button-small", onClick: decide("approve") }, "Approve"),
+              item.status === "pending" && h("button", { class: "button button-outline button-small", onClick: decide("reject") }, "Reject"),
+              item.status === "approved" && h("button", { class: "button button-danger button-small", onClick: event => confirm(`Suspend ${item.name}? They disappear from the directory.`) && decide("suspend")(event) }, "Suspend")),
+            item.owed_inr > 0 && h("div", { class: "inline" }, amount, reference,
+              h("button", { class: "button button-outline button-small", onClick: event => {
+                const value = Number(amount.value);
+                if (!Number.isInteger(value) || value < 1) { error.replaceChildren(notice("Enter the payout in whole rupees.", "error")); return; }
+                if (confirm(`Record a payout of ${rupees.format(value)} to ${item.name} (${item.payout_upi})?`))
+                  act("payout", { amount_inr: value, reference: reference.value }, event.currentTarget);
+              } }, "Record payout")),
+            error));
+      });
+      list.replaceChildren(summary, rows.length ? h("div", { class: "card-list" }, rows) : h("div", { class: "empty" }, "No experts match."));
+    } catch (err) { list.replaceChildren(notice(err.message, "error")); }
+  }
+  status.addEventListener("change", load);
+  panel.replaceChildren(h("div", { class: "toolbar" }, status),
+    h("p", { class: "note" }, "Approve only after checking qualifications, especially for healthcare, legal and finance. Payouts are sent outside Trust Meet (UPI from the business account); record each one here so the amount owed stays right."), list);
+  list.append(notice("Loading experts…"));
+  load();
 }
 
 // ---------- Communities ----------
@@ -573,5 +651,5 @@ function audit(panel) {
   });
 }
 
-const VIEWS = { overview, funnel: funnelTab, reports, users, communities: communitiesTab, billing, controls, health, audit, accounts, decisions };
+const VIEWS = { overview, funnel: funnelTab, experts: expertsTab, reports, users, communities: communitiesTab, billing, controls, health, audit, accounts, decisions };
 boot();

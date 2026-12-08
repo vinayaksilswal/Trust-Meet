@@ -13,8 +13,8 @@ from redis.exceptions import RedisError
 
 # The admin portal and moderation queue are not mounted here: they run in the operator console
 # (conviya.console) on an operator's own machine, so the public deployment has no route to them.
-from . import (billing, communities, conversations, presence, profile, eligibility, identity, matchmaking,
-               realtimekit, referrals, rooms, site)
+from . import (billing, communities, conversations, experts, presence, profile, eligibility, identity, matchmaking,
+               realtimekit, referrals, rooms, site, wallet)
 from .config import settings
 from .maintenance import maintain
 from .runtime import cache, database_sqlstate, engine, require_maintenance
@@ -118,3 +118,6 @@ app.include_router(profile.router)
 app.include_router(communities.router)
 app.include_router(referrals.router)
 app.include_router(site.router)
+app.include_router(wallet.router)
+app.include_router(experts.router)
+app.include_router(experts.calls)

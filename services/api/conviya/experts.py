@@ -1,0 +1,507 @@
+"""Expert Sessions: onboarding, the public directory, and calls billed by the minute.
+
+Onboarding: a signed-in adult applies with a profile and a per-minute rate. The application is
+reviewed in the operator console; only approved experts are listed or can take calls.
+
+Calls: the client needs enough balance for MIN_MINUTES at the expert's rate to ask for a call.
+The expert has REQUEST_SECONDS to accept. Each started minute is charged in advance from the
+client's wallet, and the expert's share (the rate less Trust Meet's fee) is added to their
+earnings. Charging happens whenever either side checks the call (about every 3 seconds while it
+is open) and in the maintenance sweep. A call ends when either side ends it, when the client's
+balance cannot pay for the next minute, after MAX_MINUTES, or when one side has not checked in
+for PRESENCE_SECONDS; minutes after the last time both were present are never charged.
+"""
+
+from datetime import datetime, timedelta
+from math import ceil
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field, StringConstraints
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .config import settings
+from .conversations import EligibleUser, ReportInput, blocked, close_configured_media, configured_media_grant
+from .eligibility import eligible
+from .experts_models import OPEN_CALL_STATES, ExpertCall, ExpertProfile, ExpertReport
+from .identity import CurrentUser, Db
+from .models import User
+from .runtime import now, require_maintenance, throttle
+from .wallet import balance, change, locked_wallet, rupees
+
+
+router = APIRouter(prefix="/experts", tags=["experts"])
+calls = APIRouter(prefix="/expert-calls", tags=["experts"])
+
+CATEGORIES = {
+    "wellness": "Mental wellness", "health": "Healthcare", "career": "Business and careers",
+    "fitness": "Fitness and nutrition", "legal": "Legal and finance", "learning": "Learning and coaching",
+    "astrology": "Astrology",
+}
+Category = Literal["wellness", "health", "career", "fitness", "legal", "learning", "astrology"]
+MIN_RATE_INR, MAX_RATE_INR = 5, 200
+MIN_MINUTES = 5
+MAX_MINUTES = 120
+REQUEST_SECONDS = 60
+PRESENCE_SECONDS = 45
+ONLINE_SECONDS = 60
+
+Text = lambda low, high: Annotated[str, StringConstraints(strip_whitespace=True, min_length=low, max_length=high)]  # noqa: E731
+Language = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=20)]
+Upi = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9.\-_]{2,64}@[A-Za-z]{2,32}$")]
+
+
+class Application(BaseModel):
+    name: Text(2, 60)
+    headline: Text(8, 80)
+    category: Category
+    bio: Text(80, 1500)
+    languages: list[Language] = Field(min_length=1, max_length=5)
+    experience_years: int = Field(ge=0, le=60)
+    qualifications: Text(10, 1000)
+    payout_upi: Upi
+    rate_inr: int = Field(ge=MIN_RATE_INR, le=MAX_RATE_INR)
+    agree: Literal[True]
+
+
+class Availability(BaseModel):
+    available: bool
+
+
+class Rating(BaseModel):
+    rating: int = Field(ge=1, le=5)
+
+
+def require_experts():
+    if not settings.enable_experts:
+        raise HTTPException(503, "Expert Sessions are not available yet.")
+
+
+def share_of(amount: int, fee_percent: int) -> int:
+    """The expert's part of a charge, in paise. Trust Meet's fee is rounded in the expert's favour."""
+    return amount - amount * fee_percent // 100
+
+
+def online(profile: ExpertProfile, busy: bool = False) -> bool:
+    return (profile.available and not busy and profile.seen_at is not None
+            and profile.seen_at > now() - timedelta(seconds=ONLINE_SECONDS))
+
+
+def public(profile: ExpertProfile, busy: bool, stats: tuple[float | None, int] = (None, 0)):
+    rating, ratings = stats
+    return {
+        "id": profile.id, "name": profile.name, "headline": profile.headline, "category": profile.category,
+        "category_label": CATEGORIES.get(profile.category, profile.category), "bio": profile.bio,
+        "languages": profile.languages, "experience_years": profile.experience_years,
+        "rate_inr": rupees(profile.rate_paise), "online": online(profile, busy), "busy": busy,
+        "minutes_total": profile.minutes_total,
+        "rating": round(rating, 1) if rating else None, "ratings": ratings,
+    }
+
+
+async def busy_experts(db: AsyncSession, expert_ids: list[UUID]) -> set[UUID]:
+    if not expert_ids:
+        return set()
+    return set(await db.scalars(select(ExpertCall.expert_id).where(
+        ExpertCall.expert_id.in_(expert_ids), ExpertCall.state.in_(OPEN_CALL_STATES))))
+
+
+async def rating_stats(db: AsyncSession, expert_ids: list[UUID]) -> dict[UUID, tuple[float, int]]:
+    if not expert_ids:
+        return {}
+    rows = await db.execute(select(ExpertCall.expert_id, func.avg(ExpertCall.rating), func.count(ExpertCall.rating))
+                            .where(ExpertCall.expert_id.in_(expert_ids), ExpertCall.rating.is_not(None))
+                            .group_by(ExpertCall.expert_id))
+    return {expert_id: (float(average), count) for expert_id, average, count in rows}
+
+
+# ---------- Directory ----------
+
+@router.get("")
+async def directory(db: Db, category: Category | None = None):
+    require_experts()
+    query = select(ExpertProfile).join(User, User.id == ExpertProfile.user_id).where(
+        ExpertProfile.status == "approved", User.status == "active")
+    if category:
+        query = query.where(ExpertProfile.category == category)
+    profiles = (await db.scalars(query.order_by(ExpertProfile.seen_at.desc().nulls_last()).limit(200))).all()
+    ids = [profile.id for profile in profiles]
+    busy, stats = await busy_experts(db, ids), await rating_stats(db, ids)
+    experts = [public(profile, profile.id in busy, stats.get(profile.id, (None, 0))) for profile in profiles]
+    experts.sort(key=lambda item: (not item["online"], item["busy"], -(item["rating"] or 0), -item["minutes_total"]))
+    return {"categories": [{"id": key, "label": label} for key, label in CATEGORIES.items()],
+            "fee_percent": settings.expert_fee_percent, "min_minutes": MIN_MINUTES, "experts": experts}
+
+
+# ---------- Onboarding (the expert's own profile) ----------
+
+def own(profile: ExpertProfile | None, stats: tuple[float | None, int] = (None, 0)):
+    if not profile:
+        return None
+    return {
+        **public(profile, False, stats), "status": profile.status, "review_note": profile.review_note,
+        "qualifications": profile.qualifications, "payout_upi": profile.payout_upi, "available": profile.available,
+        "earned_inr": rupees(profile.earned_paise), "paid_out_inr": rupees(profile.paid_out_paise),
+        "owed_inr": rupees(profile.earned_paise - profile.paid_out_paise),
+    }
+
+
+@router.get("/me")
+async def my_profile(user: CurrentUser, db: Db):
+    require_experts()
+    profile = await db.scalar(select(ExpertProfile).where(ExpertProfile.user_id == user.id))
+    if profile and profile.status == "approved":
+        profile.seen_at = now()
+        await db.commit()
+    incoming = None
+    if profile:
+        call = await db.scalar(select(ExpertCall).where(ExpertCall.expert_user_id == user.id,
+                                                        ExpertCall.state.in_(OPEN_CALL_STATES)))
+        if call:
+            await settle(db, call)
+            await db.commit()
+            if call.state in OPEN_CALL_STATES:
+                incoming = await describe(db, call, user.id)
+    stats = (await rating_stats(db, [profile.id])).get(profile.id, (None, 0)) if profile else (None, 0)
+    return {"profile": own(profile, stats), "incoming": incoming, "fee_percent": settings.expert_fee_percent,
+            "rate_range_inr": [MIN_RATE_INR, MAX_RATE_INR],
+            "categories": [{"id": key, "label": label} for key, label in CATEGORIES.items()]}
+
+
+@router.post("/me")
+async def apply(payload: Application, user: EligibleUser, db: Db):
+    """Apply, or update an application or profile. Only the rate and availability skip review."""
+    require_experts()
+    await throttle("experts:apply", str(user.id), 20, 3600)
+    profile = await db.scalar(select(ExpertProfile).where(ExpertProfile.user_id == user.id).with_for_update())
+    if profile and profile.status == "suspended":
+        raise HTTPException(403, "This expert profile is suspended. Contact support.")
+    values = payload.model_dump(exclude={"agree", "rate_inr"})
+    values["languages"] = list(dict.fromkeys(language.title() for language in payload.languages))
+    if profile:
+        reviewed = {key: getattr(profile, key) for key in values}
+        for key, value in values.items():
+            setattr(profile, key, value)
+        # Any change people see, other than the rate, goes back to review.
+        if profile.status == "rejected" or reviewed != values:
+            profile.status, profile.available = "pending", False
+        profile.rate_paise = payload.rate_inr * 100
+        profile.updated_at = now()
+    else:
+        profile = ExpertProfile(user_id=user.id, rate_paise=payload.rate_inr * 100, status="pending", **values)
+        db.add(profile)
+    await db.commit()
+    return own(profile)
+
+
+@router.post("/me/availability")
+async def set_availability(payload: Availability, user: EligibleUser, db: Db):
+    require_experts()
+    profile = await db.scalar(select(ExpertProfile).where(ExpertProfile.user_id == user.id).with_for_update())
+    if not profile or profile.status != "approved":
+        raise HTTPException(409, "Your expert profile is not approved yet.")
+    profile.available, profile.seen_at = payload.available, now()
+    await db.commit()
+    return own(profile)
+
+
+@router.get("/{expert_id}")
+async def expert(expert_id: UUID, db: Db):
+    require_experts()
+    profile = await db.get(ExpertProfile, expert_id)
+    owner = profile and await db.get(User, profile.user_id)
+    if not profile or profile.status != "approved" or not owner or owner.status != "active":
+        raise HTTPException(404, "Expert not found.")
+    busy = expert_id in await busy_experts(db, [expert_id])
+    return public(profile, busy, (await rating_stats(db, [expert_id])).get(expert_id, (None, 0)))
+
+
+# ---------- Calls ----------
+
+def media_room(call_id: UUID):
+    return f"conviya-expert-{call_id}"
+
+
+def role_in(call: ExpertCall, user_id: UUID) -> str:
+    if call.client_id == user_id:
+        return "client"
+    if call.expert_user_id == user_id:
+        return "expert"
+    raise HTTPException(404, "Call not found.")
+
+
+def present_until(call: ExpertCall) -> datetime:
+    """The last moment both people were known to be on the call."""
+    seen = [stamp for stamp in (call.client_seen_at, call.expert_seen_at) if stamp]
+    return min(seen) if len(seen) == 2 else call.accepted_at
+
+
+async def charge(db: AsyncSession, call: ExpertCall, minutes: int) -> int:
+    """Charge up to `minutes` more minutes from the client's wallet. Returns how many were paid."""
+    if minutes <= 0:
+        return 0
+    wallet = await locked_wallet(db, call.client_id)
+    paid = min(minutes, wallet.balance_paise // call.rate_paise)
+    if paid <= 0:
+        return 0
+    amount = paid * call.rate_paise
+    profile = await db.get(ExpertProfile, call.expert_id, with_for_update=True)
+    await change(db, wallet, "call", -amount, str(call.id), f"Call with {profile.name}"[:120])
+    share = share_of(amount, call.fee_percent)
+    call.minutes_charged += paid
+    call.charged_paise += amount
+    call.expert_share_paise += share
+    profile.earned_paise += share
+    profile.minutes_total += paid
+    return paid
+
+
+async def finish(db: AsyncSession, call: ExpertCall, reason: str, at: datetime | None = None):
+    if call.state not in OPEN_CALL_STATES:
+        return
+    if call.state == "active":
+        call.state = "ended"
+    else:
+        call.state = reason if reason in {"declined", "missed"} else "cancelled"
+    call.end_reason = reason
+    call.ended_at = at or now()
+
+
+async def settle(db: AsyncSession, call: ExpertCall):
+    """Bring a call up to date: expire unanswered requests, charge due minutes, end it if it must end.
+
+    Callers must hold a lock on the call row (or be the only writer, as in a fresh request).
+    """
+    stamp = now()
+    if call.state == "requested":
+        if call.created_at <= stamp - timedelta(seconds=REQUEST_SECONDS):
+            await finish(db, call, "missed")
+        return
+    if call.state != "active":
+        return
+    gone = present_until(call) <= stamp - timedelta(seconds=PRESENCE_SECONDS)
+    until = present_until(call) if gone else stamp
+    elapsed = max((until - call.accepted_at).total_seconds(), 0)
+    due = min(max(ceil(elapsed / 60), 1), MAX_MINUTES)
+    short = due - call.minutes_charged
+    paid = await charge(db, call, short)
+    covered_until = call.accepted_at + timedelta(minutes=call.minutes_charged)
+    if gone:
+        await finish(db, call, "left", min(until, covered_until))
+    elif paid < short:
+        await finish(db, call, "balance", covered_until)
+    elif elapsed >= MAX_MINUTES * 60:
+        await finish(db, call, "limit", covered_until)
+
+
+async def close_media(db: AsyncSession, call: ExpertCall):
+    if call.accepted_at and call.state not in OPEN_CALL_STATES and call.media_closed_at is None:
+        if await close_configured_media(db, media_room(call.id), [call.client_id, call.expert_user_id]):
+            call.media_closed_at = now()
+
+
+async def describe(db: AsyncSession, call: ExpertCall, user_id: UUID):
+    role = role_in(call, user_id)
+    profile = await db.get(ExpertProfile, call.expert_id)
+    client = await db.get(User, call.client_id)
+    remaining = await balance(db, call.client_id)
+    # When the call must end: the paid minutes, plus whatever the balance still covers.
+    ends_at = None
+    if call.state == "active":
+        minutes = min(call.minutes_charged + remaining // call.rate_paise, MAX_MINUTES)
+        ends_at = call.accepted_at + timedelta(minutes=minutes)
+    elif call.state == "requested":
+        ends_at = call.created_at + timedelta(seconds=REQUEST_SECONDS)
+    return {
+        "id": call.id, "role": role, "state": call.state, "end_reason": call.end_reason,
+        "expert": {"id": profile.id, "name": profile.name, "headline": profile.headline},
+        "partner": profile.name if role == "client" else client.display_name,
+        "mode": "video", "rate_inr": rupees(call.rate_paise),
+        "created_at": call.created_at, "accepted_at": call.accepted_at, "ended_at": call.ended_at, "ends_at": ends_at,
+        "minutes": call.minutes_charged,
+        "charged_inr": rupees(call.charged_paise) if role == "client" else None,
+        "earned_inr": rupees(call.expert_share_paise) if role == "expert" else None,
+        "balance_inr": rupees(remaining) if role == "client" else None,
+        "rating": call.rating if role == "client" else None,
+    }
+
+
+async def locked_call(db: AsyncSession, call_id: UUID, user_id: UUID) -> ExpertCall:
+    call = await db.scalar(select(ExpertCall).where(ExpertCall.id == call_id).with_for_update())
+    if not call:
+        raise HTTPException(404, "Call not found.")
+    role_in(call, user_id)
+    return call
+
+
+def mark_seen(call: ExpertCall, user_id: UUID):
+    if call.state != "active":
+        return
+    if call.client_id == user_id:
+        call.client_seen_at = now()
+    else:
+        call.expert_seen_at = now()
+
+
+@router.post("/{expert_id}/call", status_code=201)
+async def request_call(expert_id: UUID, user: EligibleUser, db: Db):
+    require_experts()
+    await require_maintenance()
+    await throttle("experts:call", str(user.id), 20, 3600)
+    profile = await db.get(ExpertProfile, expert_id)
+    host = profile and await db.get(User, profile.user_id)
+    if not profile or profile.status != "approved" or not host or not await eligible(db, host):
+        raise HTTPException(404, "Expert not found.")
+    if profile.user_id == user.id:
+        raise HTTPException(409, "You cannot call yourself.")
+    if await blocked(db, user.id, profile.user_id):
+        raise HTTPException(404, "Expert not found.")
+    if not online(profile) or expert_id in await busy_experts(db, [expert_id]):
+        raise HTTPException(409, f"{profile.name} is not available right now. Try again soon.")
+    needed = profile.rate_paise * MIN_MINUTES
+    if await balance(db, user.id) < needed:
+        raise HTTPException(402, f"Add at least ₹{needed // 100:,} to your wallet for a {MIN_MINUTES}-minute call "
+                                 f"at ₹{profile.rate_paise // 100}/min.")
+    call = ExpertCall(expert_id=profile.id, expert_user_id=profile.user_id, client_id=user.id,
+                      rate_paise=profile.rate_paise, fee_percent=settings.expert_fee_percent,
+                      state="requested", created_at=now())
+    db.add(call)
+    try:
+        await db.commit()
+    except IntegrityError as err:
+        await db.rollback()
+        raise HTTPException(409, "You or this expert already have a call open.") from err
+    return await describe(db, call, user.id)
+
+
+@calls.get("/current")
+async def current(user: CurrentUser, db: Db):
+    require_experts()
+    call = await db.scalar(select(ExpertCall).where(ExpertCall.client_id == user.id,
+                                                    ExpertCall.state.in_(OPEN_CALL_STATES)).with_for_update())
+    if not call:
+        return None
+    await settle(db, call)
+    await close_media(db, call)
+    await db.commit()
+    return await describe(db, call, user.id)
+
+
+@calls.get("/history")
+async def history(user: CurrentUser, db: Db):
+    rows = (await db.scalars(select(ExpertCall).where(
+        (ExpertCall.client_id == user.id) | (ExpertCall.expert_user_id == user.id),
+        ExpertCall.state.not_in(OPEN_CALL_STATES)).order_by(ExpertCall.created_at.desc()).limit(30))).all()
+    return [await describe(db, call, user.id) for call in rows]
+
+
+@calls.get("/{call_id}")
+async def status(call_id: UUID, user: CurrentUser, db: Db):
+    require_experts()
+    call = await locked_call(db, call_id, user.id)
+    mark_seen(call, user.id)
+    await settle(db, call)
+    await close_media(db, call)
+    await db.commit()
+    return await describe(db, call, user.id)
+
+
+@calls.post("/{call_id}/accept")
+async def accept(call_id: UUID, user: EligibleUser, db: Db):
+    require_experts()
+    await require_maintenance()
+    call = await locked_call(db, call_id, user.id)
+    await settle(db, call)
+    if role_in(call, user.id) != "expert" or call.state != "requested":
+        await db.commit()
+        raise HTTPException(409, "This call request is no longer waiting.")
+    call.state, call.accepted_at = "active", now()
+    call.client_seen_at = call.expert_seen_at = call.accepted_at
+    # The first minute is paid as the call starts.
+    if await charge(db, call, 1) < 1:
+        await finish(db, call, "balance", call.accepted_at)
+    await db.commit()
+    return await describe(db, call, user.id)
+
+
+@calls.post("/{call_id}/decline")
+async def decline(call_id: UUID, user: CurrentUser, db: Db):
+    call = await locked_call(db, call_id, user.id)
+    if call.state == "requested":
+        await finish(db, call, "declined" if role_in(call, user.id) == "expert" else "cancelled")
+    await db.commit()
+    return await describe(db, call, user.id)
+
+
+@calls.post("/{call_id}/end")
+async def end(call_id: UUID, user: CurrentUser, db: Db):
+    call = await locked_call(db, call_id, user.id)
+    mark_seen(call, user.id)
+    await settle(db, call)
+    if call.state == "active":
+        # The current minute is already paid for, so the call is not charged again.
+        await finish(db, call, "client" if role_in(call, user.id) == "client" else "expert")
+    elif call.state == "requested":
+        await finish(db, call, "cancelled")
+    await db.commit()
+    await close_media(db, call)
+    await db.commit()
+    return await describe(db, call, user.id)
+
+
+@calls.post("/{call_id}/media")
+async def media(call_id: UUID, user: EligibleUser, db: Db):
+    require_experts()
+    await require_maintenance()
+    await throttle("experts:media", str(user.id), 24, 300)
+    call = await locked_call(db, call_id, user.id)
+    mark_seen(call, user.id)
+    await settle(db, call)
+    await db.commit()
+    if call.state != "active":
+        raise HTTPException(409, "This call has ended.")
+    described = await describe(db, call, user.id)
+    grant = await configured_media_grant(db, media_room(call.id), user, "video", described["ends_at"])
+    await db.commit()
+    return grant
+
+
+@calls.post("/{call_id}/rate", status_code=204)
+async def rate(call_id: UUID, payload: Rating, user: CurrentUser, db: Db):
+    call = await locked_call(db, call_id, user.id)
+    if role_in(call, user.id) != "client" or call.state != "ended" or call.minutes_charged < 1:
+        raise HTTPException(409, "Only a finished call can be rated.")
+    call.rating = payload.rating
+    await db.commit()
+
+
+@calls.post("/{call_id}/report", status_code=202)
+async def report(call_id: UUID, payload: ReportInput, user: CurrentUser, db: Db):
+    await throttle("experts:report", str(user.id), 12, 3600)
+    call = await db.get(ExpertCall, call_id)
+    if not call:
+        raise HTTPException(404, "Call not found.")
+    role_in(call, user.id)
+    await db.execute(insert(ExpertReport).values(call_id=call_id, reporter_id=user.id, category=payload.category)
+                     .on_conflict_do_nothing())
+    await db.commit()
+    return {"message": "Your report was saved."}
+
+
+async def sweep(db: AsyncSession):
+    """Maintenance: settle open calls nobody is checking, and close media for finished ones."""
+    open_calls = (await db.scalars(select(ExpertCall).where(ExpertCall.state.in_(OPEN_CALL_STATES))
+                                   .order_by(ExpertCall.created_at).limit(50).with_for_update(skip_locked=True))).all()
+    for call in open_calls:
+        await settle(db, call)
+    await db.commit()
+    finished = (await db.scalars(select(ExpertCall).where(
+        ExpertCall.state == "ended", ExpertCall.media_closed_at.is_(None))
+        .order_by(ExpertCall.ended_at).limit(5).with_for_update(skip_locked=True))).all()
+    for call in finished:
+        await close_media(db, call)
+    await db.commit()

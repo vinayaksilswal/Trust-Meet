@@ -59,7 +59,7 @@ function AccountForm({ action }: { action: Exclude<AccountAction, "settings"> })
         await client.invalidateQueries({ queryKey: ["account"] });
         const next = new URLSearchParams(window.location.search).get("next") ?? "";
         // Only same-site community and invite paths are followed, never an arbitrary URL.
-        const local = /^\/(communities|c\/[a-z0-9-]{3,32}(\/p\/[0-9a-f-]{36})?)$/.test(next) ? next : null;
+        const local = /^\/(communities|wallet|experts(\/studio|\/[0-9a-f-]{36})?|c\/[a-z0-9-]{3,32}(\/p\/[0-9a-f-]{36})?)$/.test(next) ? next : null;
         // A brand-new account goes straight to its first chat, where it confirms 18+ in place.
         const fallback = action === "register" ? "/connect" : "/account";
         router.push(next === "connect" ? "/connect" : next === "rooms" ? "/private-rooms" : next === "pricing" ? "/pricing" : local ?? fallback);

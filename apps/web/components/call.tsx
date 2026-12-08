@@ -28,9 +28,11 @@ type Props = {
   randomVideo?: boolean;
   onPeerLeft?: () => void;
   studioControls?: ReactNode;
+  /** The API path the call's media and report endpoints live under, when not a conversation or room. */
+  basePath?: string;
 };
 
-export function Call({ call, busy, onEnd, onBlock, onNext, nextLabel = "Next", group = false, autoStartMedia = false, randomVideo = false, onPeerLeft, studioControls }: Props) {
+export function Call({ call, busy, onEnd, onBlock, onNext, nextLabel = "Next", group = false, autoStartMedia = false, randomVideo = false, onPeerLeft, studioControls, basePath }: Props) {
   const [connection, setConnection] = useState<ConnectionState>(ConnectionState.Connecting);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -53,7 +55,7 @@ export function Call({ call, busy, onEnd, onBlock, onNext, nextLabel = "Next", g
   const history = useRef<HTMLUListElement>(null);
   const peerLeft = useRef(onPeerLeft);
   peerLeft.current = onPeerLeft;
-  const callPath = (group ? "/rooms/" : "/conversations/") + call.id;
+  const callPath = (basePath ?? (group ? "/rooms/" : "/conversations/")) + call.id;
   const connected = connection === ConnectionState.Connected;
   const seconds = Math.max(0, Math.ceil((Date.parse(call.expires_at) - clock) / 1000));
 
@@ -282,7 +284,7 @@ export function Call({ call, busy, onEnd, onBlock, onNext, nextLabel = "Next", g
   const safetyControls = <>
     <div className="action-row random-safety-actions">
       <button className="button button-outline" onClick={() => setReportOpen(!reportOpen)} aria-expanded={reportOpen}><Flag size={17} /> Report</button>
-      {!group && <button className="button button-outline" onClick={() => setBlockOpen(!blockOpen)} aria-expanded={blockOpen}>Block participant</button>}
+      {!group && onBlock && <button className="button button-outline" onClick={() => setBlockOpen(!blockOpen)} aria-expanded={blockOpen}>Block participant</button>}
     </div>
     {reportOpen && <form className="form-stack" onSubmit={event => {
       event.preventDefault();

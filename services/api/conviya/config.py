@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     pass_price_1d_inr: int = 39
     pass_price_3d_inr: int = 89
     pass_price_7d_inr: int = 179
+    # Expert Sessions: experts apply and are approved in the console; clients pay by the minute
+    # from a prepaid wallet. Trust Meet keeps EXPERT_FEE_PERCENT of each minute.
+    enable_experts: bool = True
+    expert_fee_percent: int = 20
     # Development has no edge geolocation, so local users report this country.
     dev_country: str = "IN"
 
@@ -92,6 +96,8 @@ class Settings(BaseSettings):
             prices = (self.plus_price_inr, self.pass_price_1d_inr, self.pass_price_3d_inr, self.pass_price_7d_inr)
             if not all(1 <= price <= 100_000 for price in prices):
                 raise ValueError("Prices must be whole rupee amounts.")
+        if not 0 <= self.expert_fee_percent <= 60:
+            raise ValueError("EXPERT_FEE_PERCENT must be between 0 and 60.")
         if self.public_conversations and self.environment != "production":
             raise ValueError("Public conversations require production settings.")
         origin = urlsplit(self.web_origin)

@@ -4,13 +4,13 @@ import {
   ArrowRight, ArrowLeft, BadgeCheck, BriefcaseBusiness, HeartPulse, HeartHandshake, Activity, Sparkles,
   Scale, GraduationCap, Wallet, Clock, ShieldCheck, UserCheck, Video, Lock,
 } from "lucide-react";
+import { ExpertDirectory } from "@/components/experts";
 import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Expert Sessions — Paid 1-on-1 video consultations",
+  title: "Expert Sessions — Talk to a verified expert by the minute",
   description:
-    "Coming soon to Trust Meet: book paid one-to-one video consultations with verified experts in wellness, healthcare, business and more. Pay by the minute from a secure wallet.",
-  robots: { index: false },
+    "One-to-one video calls with verified experts in wellness, careers, fitness, learning and more. See the rate up front, pay by the minute from your wallet, end any time.",
   alternates: { canonical: "/experts" },
 };
 
@@ -48,23 +48,24 @@ export default function Experts() {
     <>
       <section className="experts-hero">
         <Link className="back-link" href="/"><ArrowLeft size={16} /> Home</Link>
-        <span className="coming-badge"><Sparkles size={13} /> Coming soon</span>
+        <span className="coming-badge"><Sparkles size={13} /> Now live</span>
         <h1>Expert Sessions</h1>
         <p className="experts-lead">
-          Paid one-to-one video consultations with verified experts — in wellness, healthcare, business and more.
-          Top up your wallet and pay by the minute. Experts apply and are approved by our team before they are listed.
+          One-to-one video calls with verified experts in wellness, careers, fitness, learning and more.
+          See the rate before you call, pay by the minute from your wallet, and end whenever you like.
         </p>
         <div className="experts-cta-row">
-          <Link className="button button-primary" href="/account/register">Create your free account <ArrowRight size={16} /></Link>
-          <Link className="button button-ghost" href="/account/register">Apply to become an expert</Link>
+          <a className="button button-primary" href="#experts-list-title">Find an expert <ArrowRight size={16} /></a>
+          <Link className="button button-ghost" href="/experts/studio">Apply to become an expert</Link>
         </div>
-        <p className="experts-note">We are building this now. Create an account to be first in line when Expert Sessions goes live.</p>
       </section>
+
+      <ExpertDirectory />
 
       <section className="band" aria-labelledby="cats-title">
         <div className="section-heading"><span className="eyebrow">Categories</span>
           <h2 id="cats-title">Talk to the right kind of expert</h2>
-          <p>Launching across the areas people ask for most. More categories will follow.</p></div>
+          <p>The areas people ask about most. More categories will follow.</p></div>
         <ul className="cat-grid">
           {categories.map(({ icon: Icon, label }) => <li key={label} className="cat-chip"><Icon size={18} /> {label}</li>)}
         </ul>
@@ -101,8 +102,8 @@ export default function Experts() {
 
       <section className="cta-band">
         <Sparkles size={24} />
-        <div><h2>Be first when Expert Sessions launches</h2><p>Create your free {site.name} account today and we will let you know the moment it goes live.</p></div>
-        <Link className="button button-light" href="/account/register">Get started <ArrowRight size={16} /></Link>
+        <div><h2>Share what you know, and get paid for it</h2><p>Set your own per-minute rate, go online when you are free, and get paid to your UPI ID. {site.name} handles payments, video and support.</p></div>
+        <Link className="button button-light" href="/experts/studio">Apply as an expert <ArrowRight size={16} /></Link>
       </section>
     </>
   );

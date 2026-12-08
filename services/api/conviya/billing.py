@@ -24,6 +24,7 @@ from sqlalchemy.dialects.postgresql import insert
 from . import funnel
 from .config import settings
 from .eligibility import require_eligible
+from .experts_models import WalletTopup
 from .entitlements import is_plus, premium_until
 from .identity import CurrentUser, Db
 from .models import BillingEvent, PassOrder, PremiumAccess, Subscription, User
@@ -310,7 +311,7 @@ async def webhook(request: Request, db: Db):
     except (ValueError, KeyError, TypeError, AttributeError):
         return {"status": "ignored"}
     if not (subscription_id or order_id):
-        # Signed events about neither a subscription nor a pass need no action.
+        # Signed events about neither a subscription nor an order need no action.
         return {"status": "ignored"}
     if not event_id or await db.get(BillingEvent, event_id):
         return {"status": "duplicate" if event_id else "ignored"}
@@ -325,6 +326,11 @@ async def webhook(request: Request, db: Db):
             order = await db.get(PassOrder, order_id, with_for_update=True)
             if order:
                 await grant_pass(db, order, payment_id[:40])
+            else:
+                from .wallet import credit_topup  # The wallet module builds on this one.
+                topup = await db.get(WalletTopup, order_id, with_for_update=True)
+                if topup:
+                    await credit_topup(db, topup, payment_id[:40])
     except RazorpayError as err:
         await db.rollback()
         # A non-2xx response makes Razorpay retry the delivery.

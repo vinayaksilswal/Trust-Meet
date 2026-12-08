@@ -16,7 +16,7 @@ export const modules = [
   { slug: "connect", title: "Random Connect", description: "Meet someone new in a one-to-one conversation over video, voice, or text.", icon: Shuffle, theme: "green", action: "Start a conversation", live: true },
   { slug: "communities", title: "Communities", description: "Join groups of like-minded people. Post, go live in lounges and meet members one-to-one.", icon: UsersRound, theme: "violet", action: "Find your people", live: true },
   { slug: "private-rooms", title: "Private Rooms", description: "Make space for focused conversations with people you invite.", icon: LockKeyhole, theme: "blue", action: "Explore rooms", live: true },
-  { slug: "experts", title: "Expert Sessions", description: "Paid one-to-one video consultations with verified experts in wellness, healthcare, business and more.", icon: BadgeCheck, theme: "gold", action: "Explore experts", live: false },
+  { slug: "experts", title: "Expert Sessions", description: "Paid one-to-one video consultations with verified experts in wellness, healthcare, business and more.", icon: BadgeCheck, theme: "gold", action: "Talk to an expert", live: true },
 ] as const;
 
 export function Brand() {
@@ -46,7 +46,7 @@ export function Shell({ children }: { children: ReactNode }) {
           onClick={() => setOpen(false)} aria-current={path === href || (href === "/communities" && path.startsWith("/c/")) ? "page" : undefined}>
           <Icon size={18} strokeWidth={1.8} />{name}
         </Link>)}
-        <span className="nav-label nav-label-spaced">COMING SOON</span>
+        {upcoming.length > 0 && <span className="nav-label nav-label-spaced">COMING SOON</span>}
         {upcoming.map(({ slug, title, icon: Icon }) => <Link key={slug} href={"/" + slug} className="nav-muted"
           onClick={() => setOpen(false)} aria-current={path === "/" + slug ? "page" : undefined}>
           <Icon size={18} strokeWidth={1.8} />{title}

@@ -5,6 +5,7 @@ from time import monotonic
 
 from sqlalchemy import delete, func, select, update
 
+from . import experts
 from .config import settings
 from .conversations import close_call_media, close_configured_media, finish, lock_transitions, revoke_configured_participant
 from .models import AccountToken, AgeVerificationSession, Conversation, LoginSession
@@ -22,6 +23,7 @@ async def maintain():
     while True:
         try:
             await sweep()
+            await sweep_experts()
             if settings.public_conversations and monotonic() >= next_heartbeat:
                 await cache.set(MAINTENANCE_KEY, "1", ex=90)
                 next_heartbeat = monotonic() + 30
@@ -98,6 +100,12 @@ async def sweep():
             else:
                 member.media_retry_at = now() + timedelta(seconds=15)
         await db.commit()
+
+
+async def sweep_experts():
+    if settings.enable_experts:
+        async with Sessions() as db:
+            await experts.sweep(db)
 
 
 async def run_worker():

@@ -199,3 +199,12 @@ tr.selected td { background: var(--surface-2); }
 .funnel-rates { display: flex; flex-direction: column; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) { .funnel-step { grid-template-columns: minmax(0, 1fr); } }
 .shrink { min-width: 0; }
+
+/* Experts */
+.card-list { display: grid; gap: 14px; margin-top: 14px; }
+.expert-card h3 { margin: 0; font-size: 17px; }
+.expert-card p { margin: 2px 0 0; }
+.expert-card .facts { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.expert-card details summary { cursor: pointer; font-weight: 700; }
+.prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.inline input.shrink { width: 140px; }

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from conviya.config import settings
 from conviya.event_loop import factory
 from conviya.models import Base
-from conviya import rooms_models  # Registers private-room tables with Base.metadata.
+from conviya import experts_models, rooms_models  # noqa: F401  (registers their tables with Base.metadata)
 
 
 def migrate(connection):

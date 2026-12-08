@@ -24,6 +24,27 @@ Revenue today comes from premium passes (gender filter, region filter, priority 
 
 **Prices.** Passes are ₹39 for one day, ₹89 for three and ₹179 for seven; Plus is ₹499 a month. Change them with `PASS_PRICE_1D_INR`, `PASS_PRICE_3D_INR`, `PASS_PRICE_7D_INR`, `PLUS_PRICE_INR` and `NEXT_PUBLIC_PLUS_PRICE_INR` in Vercel, and keep the Razorpay Plus plan at the same price. Watch the funnel after any change.
 
+## 2a. Expert Sessions: onboarding experts and paying them
+
+Expert Sessions are live at `/experts`. People top up a wallet (₹100, ₹250, ₹500, ₹1,000 or ₹2,000 through Razorpay) and call an approved expert, paying the expert's own per-minute rate (₹5 to ₹200). Trust Meet keeps `EXPERT_FEE_PERCENT` of every paid minute (default 20%); the expert earns the rest.
+
+How a call is charged:
+
+- The caller needs at least 5 minutes of balance to start. The first minute is charged when the expert accepts, then each new minute as it starts.
+- The call ends by itself when the balance cannot pay for the next minute, after 2 hours, or if one side drops off for 45 seconds. Minutes after both people stop being present are never charged.
+- The expert has 60 seconds to accept a request. Unanswered or declined requests cost nothing.
+
+**Supply first.** A directory with no one online sells nothing. Before promoting Expert Sessions to callers, recruit 10 to 20 experts in two or three categories (careers, learning and fitness are the easiest to start with) and ask them to keep set hours online. Share `/experts/studio` with them: they apply there, set their rate and go online from the same page.
+
+**Weekly routine in the console (Experts tab):**
+
+1. Review applications. Check qualifications before approving, and be strictest for healthcare, mental wellness, legal and finance. Reject with a note the applicant will see.
+2. Pay experts what they are owed by UPI from the business account, then press **Record payout** with the UPI reference. Never record a payout you have not sent.
+3. Look at reports and ratings. Suspend an expert who gets serious reports; they disappear from the directory at once.
+4. For a failed or disputed call, return the minutes with **Adjust wallet** on the caller's account (Users tab). For a refund of unused balance to the bank, refund in Razorpay first, then take the same amount out with a negative adjustment.
+
+**Before you scale it, talk to a CA** about GST on Trust Meet's share and on wallet top-ups, and about TDS on payments to experts (section 194-O for e-commerce operators). The wallet is "closed" (spendable only on Trust Meet, not withdrawable), which keeps it outside RBI's prepaid-instrument licensing; keep it that way.
+
 ## 3. Be ready for the traffic you ask for
 
 - **Moderation must be staffed before promotion.** Every comparison page says reports are reviewed by a moderation team. Grant moderator accounts (`python -m conviya.moderation_ops grant --role moderator`) and check the console queue daily, suspected-minor reports first.

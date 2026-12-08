@@ -1,7 +1,7 @@
 """Conversion funnel: from sign-up to first call to first payment.
 
 Most steps are read from tables the product already keeps (users, eligibility, participants,
-orders, subscriptions). The one step nothing else records, seeing the paid offer, is stored once
+orders, subscriptions, wallet top-ups). The one step nothing else records, seeing the paid offer, is stored once
 per account in `funnel_events`.
 """
 
@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .entitlements import PAID_STATES
+from .experts_models import WalletTopup
 from .models import Conversation, Eligibility, FunnelEvent, Participant, PassOrder, Subscription, User
 from .runtime import now
 
@@ -39,6 +40,7 @@ async def cohort(db: AsyncSession, days: int) -> dict:
         return int(await db.scalar(statement) or 0)
 
     paid_pass = select(PassOrder.user_id).where(PassOrder.paid_at.is_not(None))
+    paid_wallet = select(WalletTopup.user_id).where(WalletTopup.paid_at.is_not(None))
     paid_plus = select(Subscription.user_id).where(or_(Subscription.status.in_(PAID_STATES), Subscription.current_end.is_not(None)))
     steps = [
         ("signed_up", "Signed up", await total(select(func.count()).where(User.id.in_(people)))),
@@ -50,8 +52,10 @@ async def cohort(db: AsyncSession, days: int) -> dict:
         ("offer_seen", "Saw the paid offer", await total(select(func.count()).select_from(FunnelEvent)
                                                          .where(FunnelEvent.user_id.in_(people), FunnelEvent.name == OFFER_SEEN))),
         ("checkout", "Opened checkout", await total(select(func.count(distinct(User.id))).where(User.id.in_(people), or_(
-            User.id.in_(select(PassOrder.user_id)), User.id.in_(select(Subscription.user_id)))))),
-        ("paid", "Paid", await total(select(func.count()).where(User.id.in_(people), or_(User.id.in_(paid_pass), User.id.in_(paid_plus))))),
+            User.id.in_(select(PassOrder.user_id)), User.id.in_(select(Subscription.user_id)),
+            User.id.in_(select(WalletTopup.user_id)))))),
+        ("paid", "Paid", await total(select(func.count()).where(User.id.in_(people), or_(User.id.in_(paid_pass), User.id.in_(paid_plus),
+                                                                                   User.id.in_(paid_wallet))))),
     ]
     counts = {key: count for key, _, count in steps}
     labels = {key: label for key, label, _ in steps}

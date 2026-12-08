@@ -69,10 +69,15 @@ export const pages: Record<string, InfoPage> = {
       { heading: "2. Your conduct", body: ["You agree to follow the Community Guidelines. You are responsible for what you say and show during conversations. We may suspend or end accounts that break these terms or the law."] },
       { heading: "3. The service", body: ["Trust Meet connects you with other users we do not control. We do not record calls or store chat history. We do not guarantee that a match will be available or that any user is who they claim to be. Features may change and the service may be interrupted for maintenance."] },
       { heading: "4. Trust Meet Plus", body: [`Plus is a monthly subscription currently priced at ${price} per month, including applicable taxes, billed through Razorpay. It renews automatically until you cancel. Cancellation takes effect at the end of the current billing period. Refunds follow the Refund and Cancellation Policy.`] },
-      { heading: "5. Advertising", body: ["The free service may show advertising from Google and other partners outside of calls. Plus members do not see ads."] },
-      { heading: "6. Liability", body: ["To the extent permitted by law, the service is provided as is and our total liability for any claim is limited to the amount you paid us in the three months before the claim. Nothing in these terms limits liability that cannot be limited under Indian law."] },
-      { heading: "7. Governing law", body: [`These terms are governed by the laws of India. Courts at ${o.jurisdiction} have exclusive jurisdiction.`] },
-      { heading: "8. Contact", body: [`${o.legalName}, ${o.address}. Email ${o.supportEmail}.`] },
+      { heading: "5. Expert Sessions and the wallet", body: [
+        "Expert Sessions are one-to-one video calls with independent experts whom we review before listing. Experts give general guidance; they are not an emergency service and a call is not a substitute for in-person medical, legal or financial care.",
+        "Calls are paid from a prepaid wallet in Indian rupees. Each expert's per-minute rate is shown before you call, and each started minute is charged from your wallet. A call ends when either side ends it or when your balance cannot pay for the next minute. The wallet can only be used on Trust Meet, cannot be transferred, and does not earn interest.",
+        "Experts set their own rates. Trust Meet keeps a share of each paid minute to cover payments, video and support, and pays experts the rest.",
+      ] },
+      { heading: "6. Advertising", body: ["The free service may show advertising from Google and other partners outside of calls. Plus members do not see ads."] },
+      { heading: "7. Liability", body: ["To the extent permitted by law, the service is provided as is and our total liability for any claim is limited to the amount you paid us in the three months before the claim. Nothing in these terms limits liability that cannot be limited under Indian law."] },
+      { heading: "8. Governing law", body: [`These terms are governed by the laws of India. Courts at ${o.jurisdiction} have exclusive jurisdiction.`] },
+      { heading: "9. Contact", body: [`${o.legalName}, ${o.address}. Email ${o.supportEmail}.`] },
     ],
   },
   privacy: {
@@ -84,6 +89,7 @@ export const pages: Record<string, InfoPage> = {
         "Age check: the 18+ result. We do not keep your date of birth.",
         "Conversation metadata: start and end times, blocks and reports. We do not record audio or video and do not store chat messages.",
         "Subscription records from Razorpay: plan, status and renewal date. Card and UPI details stay with Razorpay.",
+        "Wallet and Expert Sessions: top-ups, call minutes, charges and ratings. Experts also give us their qualifications and a UPI ID for payouts, which only our team sees.",
         "Technical data: IP address and device information used for security and abuse prevention.",
       ] },
       { heading: "How we use it", body: ["To run your account, match you with other users, prevent abuse, handle reports, process subscriptions, and meet legal obligations."] },
@@ -99,7 +105,7 @@ export const pages: Record<string, InfoPage> = {
   },
   refunds: {
     title: "Refund and Cancellation Policy", legal: true,
-    summary: "How to cancel Trust Meet Plus and when you are eligible for a refund.",
+    summary: "How to cancel Trust Meet Plus, and when you are eligible for a refund of a payment or wallet balance.",
     blocks: [
       { heading: "Cancellation", body: ["Cancel at any time from your Account page. You keep Plus until the end of the period you have paid for and are not charged again."] },
       { heading: "Refunds", list: [
@@ -107,6 +113,11 @@ export const pages: Record<string, InfoPage> = {
         "If you request a refund within 7 days of your first Plus payment, we refund it once per account.",
         "Renewal payments are not refundable after the billing period starts, except where the law requires.",
         "Approved refunds return to the original payment method through Razorpay within 5 to 7 working days.",
+      ] },
+      { heading: "Wallet and Expert Sessions", list: [
+        "Unused wallet balance is refundable in full on request, to the original payment method.",
+        "If a call failed for technical reasons or the expert did not provide the session, tell us within 7 days and we return the minutes to your wallet.",
+        "Minutes used in a completed call are not refundable, except where the law requires.",
       ] },
       { heading: "Delivery", body: ["Plus is a digital service with no physical shipping. It activates on your account as soon as Razorpay confirms the payment."] },
       { heading: "How to ask", body: [`Email ${o.supportEmail} from your account email with the Razorpay payment ID.`] },

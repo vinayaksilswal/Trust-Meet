@@ -60,3 +60,40 @@ export const roomSummary = z.object({
 export const privateRoom = roomSummary.extend({
   participants: z.array(z.object({ id: z.uuid(), name: z.string(), state: z.enum(["waiting", "approved"]) })),
 });
+
+// Expert Sessions and the wallet. Money is in rupees, possibly with paise.
+export const expertCategory = z.enum(["wellness", "health", "career", "fitness", "legal", "learning", "astrology"]);
+export const expert = z.object({
+  id: z.uuid(), name: z.string(), headline: z.string(), category: expertCategory, category_label: z.string(),
+  bio: z.string(), languages: z.array(z.string()), experience_years: z.number().int(), rate_inr: z.number(),
+  online: z.boolean(), busy: z.boolean(), minutes_total: z.number().int(),
+  rating: z.number().nullable(), ratings: z.number().int(),
+});
+export type Expert = z.infer<typeof expert>;
+const categoryOption = z.object({ id: expertCategory, label: z.string() });
+export const expertDirectory = z.object({
+  categories: z.array(categoryOption), fee_percent: z.number().int(), min_minutes: z.number().int(), experts: z.array(expert),
+});
+export const expertCall = z.object({
+  id: z.uuid(), role: z.enum(["client", "expert"]),
+  state: z.enum(["requested", "active", "ended", "declined", "missed", "cancelled"]), end_reason: z.string().nullable(),
+  expert: z.object({ id: z.uuid(), name: z.string(), headline: z.string() }), partner: z.string(), mode,
+  rate_inr: z.number(), created_at: z.string(), accepted_at: z.string().nullable(), ended_at: z.string().nullable(),
+  ends_at: z.string().nullable(), minutes: z.number().int(), charged_inr: z.number().nullable(),
+  earned_inr: z.number().nullable(), balance_inr: z.number().nullable(), rating: z.number().int().nullable(),
+});
+export type ExpertCall = z.infer<typeof expertCall>;
+export const ownExpert = expert.extend({
+  status: z.enum(["pending", "approved", "rejected", "suspended"]), review_note: z.string(),
+  qualifications: z.string(), payout_upi: z.string(), available: z.boolean(),
+  earned_inr: z.number(), paid_out_inr: z.number(), owed_inr: z.number(),
+});
+export const expertStudio = z.object({
+  profile: ownExpert.nullable(), incoming: expertCall.nullable(), fee_percent: z.number().int(),
+  rate_range_inr: z.tuple([z.number().int(), z.number().int()]), categories: z.array(categoryOption),
+});
+export const wallet = z.object({
+  balance_inr: z.number(), topups_enabled: z.boolean(), amounts_inr: z.array(z.number().int()),
+  entries: z.array(z.object({ kind: z.enum(["topup", "call", "credit", "debit"]), amount_inr: z.number(), note: z.string(), created_at: z.string() })),
+});
+export const walletBalance = z.object({ balance_inr: z.number() });
