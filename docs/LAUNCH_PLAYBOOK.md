@@ -86,6 +86,8 @@ Events sent (only for visitors who choose "Accept all" in the cookie banner):
 - Never show or imply flirting, romance, "meet girls", or adult content; never target under 18s (set the age to 18+ in every ad set).
 - Recruit experts with "Earn by the minute sharing what you know" ads to `/experts/studio`, optimised for the SubmitApplication event.
 
+**Ad copy, expert-recruiting messages, what you can pay per customer and a 14-day plan:** see [ADS_KIT.md](ADS_KIT.md).
+
 **A sensible first test:** ₹500 to ₹1,000 a day, India, 18 to 45, one campaign optimised for CompleteRegistration for the first week (Purchase needs about 50 events a week before Meta can optimise for it), 3 to 4 creatives. After a week, compare cost per sign-up and the paid rate per campaign in the console, keep the winners, and switch the campaign to Purchase once purchases are steady.
 
 ## 3. Be ready for the traffic you ask for
