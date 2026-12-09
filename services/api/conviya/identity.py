@@ -71,12 +71,15 @@ class PasswordReset(TokenInput):
 
 
 def send_password_reset(email: str, token: str):
-    subject = "Reset your Trust Meet password"
-    body = (
+    send_mail(email, "Reset your Trust Meet password", (
         "Open this link to reset your Trust Meet password.\n\n"
         f"{settings.web_origin}/account/reset#{token}\n\n"
         "If you did not request this, you can ignore this message."
-    )
+    ))
+
+
+def send_mail(email: str, subject: str, body: str):
+    """Send one plain-text email through Resend's HTTPS API, or SMTP. Raises if it cannot be sent."""
     resend_key = settings.resend_key
     if resend_key:
         request = MailRequest(
@@ -89,7 +92,7 @@ def send_password_reset(email: str, token: str):
             return
 
     if settings.environment == "production" and not (settings.smtp_starttls and settings.smtp_username and settings.smtp_password):
-        raise OSError("Authenticated password reset mail is not configured.")
+        raise OSError("Authenticated account mail is not configured.")
 
     message = EmailMessage()
     message["From"] = settings.smtp_sender
@@ -102,6 +105,17 @@ def send_password_reset(email: str, token: str):
         if settings.smtp_username:
             smtp.login(settings.smtp_username, settings.smtp_password)
         smtp.send_message(message)
+
+
+async def notify(email: str, subject: str, body: str) -> bool:
+    """Send a notice that is nice to have. Failures are logged, never raised."""
+    try:
+        await asyncio.to_thread(send_mail, email, subject, body)
+        return True
+    except (OSError, smtplib.SMTPException) as err:
+        provider_status = err.code if isinstance(err, HTTPError) else getattr(err, "smtp_code", None)
+        logger.warning("Notice email failed (%s, provider status %s)", type(err).__name__, provider_status)
+        return False
 
 
 async def issue_password_reset(db: AsyncSession, user: User):

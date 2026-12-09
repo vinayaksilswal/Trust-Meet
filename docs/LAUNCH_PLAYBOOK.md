@@ -41,9 +41,11 @@ How a call is charged:
 **Weekly routine in the console (Experts tab):**
 
 1. Review applications. Check qualifications before approving, and be strictest for healthcare, mental wellness, legal and finance. Reject with a note the applicant will see.
-2. Pay experts what they are owed by UPI from the business account, then press **Record payout** with the UPI reference. Never record a payout you have not sent.
+2. Pay experts what they are owed by UPI from the business account, then press **Record payout** with the UPI reference. Never record a payout you have not sent. Experts who pressed **Ask for payout** (from ₹100 owed) are listed first with a "Payout asked" tag and the amount filled in; the studio promises payment within 2 working days, so check daily. Recording a payout emails the expert the amount and reference, and they can download a CSV earnings statement from their studio.
 3. Look at reports and ratings. Suspend an expert who gets serious reports; they disappear from the directory at once.
 4. For a failed or disputed call, return the minutes with **Adjust wallet** on the caller's account (Users tab). For a refund of unused balance to the bank, refund in Razorpay first, then take the same amount out with a negative adjustment.
+
+**Emails sent automatically:** the expert hears when they are approved, rejected or suspended (with your note), and when a payout is recorded. A client on an offline expert's page can press **Email me when … is online**; they get one email the next time that expert goes online. Tell experts that going online in the evening, when clients are waiting, brings calls.
 
 **Before you scale it, talk to a CA** about GST on Trust Meet's share and on wallet top-ups, and about TDS on payments to experts (section 194-O for e-commerce operators). The wallet is "closed" (spendable only on Trust Meet, not withdrawable), which keeps it outside RBI's prepaid-instrument licensing; keep it that way.
 

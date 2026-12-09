@@ -83,6 +83,7 @@ class ExpertProfile(Base):
     earned_paise: Mapped[int] = mapped_column(sa.BigInteger, server_default="0")
     paid_out_paise: Mapped[int] = mapped_column(sa.BigInteger, server_default="0")
     minutes_total: Mapped[int] = mapped_column(server_default="0")
+    payout_requested_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=sa.func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=sa.func.now())
 
@@ -140,3 +141,13 @@ class ExpertReport(Base):
     category: Mapped[str] = mapped_column(sa.String(24))
     state: Mapped[str] = mapped_column(sa.String(12), server_default="open")
     created_at: Mapped[datetime] = mapped_column(server_default=sa.func.now(), index=True)
+
+
+class ExpertAlert(Base):
+    """A client asked to be emailed the next time this expert goes online. Removed once sent."""
+
+    __tablename__ = "expert_alerts"
+
+    expert_id: Mapped[UUID] = mapped_column(sa.ForeignKey("expert_profiles.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=sa.func.now())

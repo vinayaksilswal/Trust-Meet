@@ -892,3 +892,10 @@ h1.post-title { font-size: clamp(20px, 2.6vw, 26px); }
 .share-kit small { color: var(--muted); }
 .share-link { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: #fff; font: inherit; font-size: 13px; color: var(--ink); }
 .share-kit .action-row { margin-top: 0; }
+
+/* Expert online alerts and payouts */
+.online-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0; }
+.online-alert p { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.stat-tiles .button-small { justify-self: start; margin-top: 6px; }
+.section-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 24px; }
+.section-row h2 { margin: 0; }

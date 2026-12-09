@@ -12,14 +12,16 @@ balance cannot pay for the next minute, after MAX_MINUTES, or when one side has 
 for PRESENCE_SECONDS; minutes after the last time both were present are never charged.
 """
 
-from datetime import datetime, timedelta
+import csv
+import io
+from datetime import datetime, timedelta, timezone
 from math import ceil
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,8 +30,8 @@ from . import meta
 from .config import settings
 from .conversations import EligibleUser, ReportInput, blocked, close_configured_media, configured_media_grant
 from .eligibility import eligible
-from .experts_models import OPEN_CALL_STATES, ExpertCall, ExpertProfile, ExpertReport
-from .identity import CurrentUser, Db
+from .experts_models import OPEN_CALL_STATES, ExpertAlert, ExpertCall, ExpertPayout, ExpertProfile, ExpertReport
+from .identity import CurrentUser, Db, notify
 from .models import User
 from .runtime import now, require_maintenance, throttle
 from .wallet import balance, change, locked_wallet, rupees
@@ -50,6 +52,9 @@ MAX_MINUTES = 120
 REQUEST_SECONDS = 60
 PRESENCE_SECONDS = 45
 ONLINE_SECONDS = 60
+MIN_PAYOUT_INR = 100
+ALERT_DAYS = 14
+IST = timezone(timedelta(hours=5, minutes=30))
 
 Text = lambda low, high: Annotated[str, StringConstraints(strip_whitespace=True, min_length=low, max_length=high)]  # noqa: E731
 Language = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=20)]
@@ -71,6 +76,10 @@ class Application(BaseModel):
 
 class Availability(BaseModel):
     available: bool
+
+
+class AlertChoice(BaseModel):
+    on: bool
 
 
 class Rating(BaseModel):
@@ -148,6 +157,7 @@ def own(profile: ExpertProfile | None, stats: tuple[float | None, int] = (None, 
         "qualifications": profile.qualifications, "payout_upi": profile.payout_upi, "available": profile.available,
         "earned_inr": rupees(profile.earned_paise), "paid_out_inr": rupees(profile.paid_out_paise),
         "owed_inr": rupees(profile.earned_paise - profile.paid_out_paise),
+        "payout_requested_at": profile.payout_requested_at, "min_payout_inr": MIN_PAYOUT_INR,
     }
 
 
@@ -203,14 +213,90 @@ async def apply(payload: Application, request: Request, user: EligibleUser, db: 
 
 
 @router.post("/me/availability")
-async def set_availability(payload: Availability, user: EligibleUser, db: Db):
+async def set_availability(payload: Availability, tasks: BackgroundTasks, user: EligibleUser, db: Db):
     require_experts()
     profile = await db.scalar(select(ExpertProfile).where(ExpertProfile.user_id == user.id).with_for_update())
     if not profile or profile.status != "approved":
         raise HTTPException(409, "Your expert profile is not approved yet.")
+    going_online = payload.available and not profile.available
     profile.available, profile.seen_at = payload.available, now()
+    waiting = []
+    if going_online:
+        # Each alert is sent once and then removed, so going on and off line cannot spam anyone.
+        waiting = (await db.execute(delete(ExpertAlert).where(ExpertAlert.expert_id == profile.id)
+                                    .returning(ExpertAlert.user_id, ExpertAlert.created_at))).all()
+    await db.commit()
+    fresh = [user_id for user_id, created_at in waiting if created_at > now() - timedelta(days=ALERT_DAYS)]
+    if fresh:
+        emails = (await db.scalars(select(User.email).where(User.id.in_(fresh), User.status == "active"))).all()
+        subject = f"{profile.name} is online now on Trust Meet"
+        body = (f"{profile.name} ({profile.headline}) just went online and can take a video call now.\n\n"
+                f"Call now: {settings.web_origin}/experts/{profile.id}\n\n"
+                f"The rate is ₹{profile.rate_paise // 100} per minute, paid from your Trust Meet wallet. "
+                "Experts can go offline at any time, so call soon.\n\n"
+                "You asked us to tell you once. We will not email you about this expert again unless you ask.")
+        for email in emails:
+            tasks.add_task(notify, email, subject, body)
+    return own(profile)
+
+
+@router.post("/me/payout-request")
+async def request_payout(user: EligibleUser, db: Db):
+    require_experts()
+    await throttle("experts:payout", str(user.id), 10, 3600)
+    profile = await db.scalar(select(ExpertProfile).where(ExpertProfile.user_id == user.id).with_for_update())
+    if not profile or profile.status != "approved":
+        raise HTTPException(409, "Your expert profile is not approved yet.")
+    if profile.earned_paise - profile.paid_out_paise < MIN_PAYOUT_INR * 100:
+        raise HTTPException(409, f"You can ask for a payout once you are owed at least ₹{MIN_PAYOUT_INR}.")
+    profile.payout_requested_at = profile.payout_requested_at or now()
     await db.commit()
     return own(profile)
+
+
+@router.get("/me/payouts")
+async def my_payouts(user: CurrentUser, db: Db):
+    profile = await db.scalar(select(ExpertProfile).where(ExpertProfile.user_id == user.id))
+    if not profile:
+        return []
+    rows = (await db.scalars(select(ExpertPayout).where(ExpertPayout.expert_id == profile.id)
+                             .order_by(ExpertPayout.created_at.desc()).limit(50))).all()
+    return [{"amount_inr": rupees(row.amount_paise), "reference": row.reference, "created_at": row.created_at} for row in rows]
+
+
+def cell(value) -> str:
+    """A CSV cell that a spreadsheet will not run as a formula."""
+    text = str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+@router.get("/me/statement")
+async def statement(user: CurrentUser, db: Db):
+    """Every paid call and payout, for the expert's own accounts and taxes."""
+    profile = await db.scalar(select(ExpertProfile).where(ExpertProfile.user_id == user.id))
+    if not profile:
+        raise HTTPException(404, "You do not have an expert profile.")
+    calls_made = (await db.execute(select(ExpertCall, User.display_name).join(User, User.id == ExpertCall.client_id)
+                                   .where(ExpertCall.expert_id == profile.id, ExpertCall.minutes_charged > 0)
+                                   .order_by(ExpertCall.created_at).limit(10_000))).all()
+    payouts = (await db.scalars(select(ExpertPayout).where(ExpertPayout.expert_id == profile.id)
+                                .order_by(ExpertPayout.created_at).limit(10_000))).all()
+    rows = [(call.accepted_at or call.created_at, ["Call", client, call.minutes_charged, f"{rupees(call.rate_paise):.2f}",
+             f"{rupees(call.charged_paise):.2f}", f"{rupees(call.charged_paise - call.expert_share_paise):.2f}",
+             f"{rupees(call.expert_share_paise):.2f}", "", str(call.id)]) for call, client in calls_made]
+    rows += [(payout.created_at, ["Payout", "", "", "", "", "", "", f"{rupees(payout.amount_paise):.2f}", payout.reference])
+             for payout in payouts]
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["Date (IST)", "Type", "Client", "Minutes", "Rate per minute (INR)", "Client paid (INR)",
+                     "Trust Meet fee (INR)", "Your earnings (INR)", "Paid to you (INR)", "Reference"])
+    for stamp, values in sorted(rows, key=lambda row: row[0]):
+        writer.writerow([stamp.astimezone(IST).strftime("%Y-%m-%d %H:%M")] + [cell(value) for value in values])
+    writer.writerow([])
+    writer.writerow(["Total earned", "", "", profile.minutes_total, "", "", "", f"{rupees(profile.earned_paise):.2f}",
+                     f"{rupees(profile.paid_out_paise):.2f}", f"Still owed {rupees(profile.earned_paise - profile.paid_out_paise):.2f}"])
+    return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="trust-meet-earnings-{now().astimezone(IST):%Y-%m-%d}.csv"'})
 
 
 @router.get("/{expert_id}")
@@ -222,6 +308,27 @@ async def expert(expert_id: UUID, db: Db):
         raise HTTPException(404, "Expert not found.")
     busy = expert_id in await busy_experts(db, [expert_id])
     return public(profile, busy, (await rating_stats(db, [expert_id])).get(expert_id, (None, 0)))
+
+
+@router.get("/{expert_id}/alert")
+async def alert_status(expert_id: UUID, user: CurrentUser, db: Db):
+    return {"on": await db.get(ExpertAlert, (expert_id, user.id)) is not None}
+
+
+@router.post("/{expert_id}/alert")
+async def set_alert(expert_id: UUID, payload: AlertChoice, user: CurrentUser, db: Db):
+    """Ask (or stop asking) to be emailed the next time this expert goes online."""
+    require_experts()
+    await throttle("experts:alert", str(user.id), 60, 3600)
+    if payload.on:
+        profile = await db.get(ExpertProfile, expert_id)
+        if not profile or profile.status != "approved" or profile.user_id == user.id:
+            raise HTTPException(404, "Expert not found.")
+        await db.execute(insert(ExpertAlert).values(expert_id=expert_id, user_id=user.id).on_conflict_do_nothing())
+    else:
+        await db.execute(delete(ExpertAlert).where(ExpertAlert.expert_id == expert_id, ExpertAlert.user_id == user.id))
+    await db.commit()
+    return {"on": payload.on}
 
 
 # ---------- Calls ----------

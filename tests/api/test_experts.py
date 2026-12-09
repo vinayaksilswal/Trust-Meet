@@ -1,10 +1,16 @@
 """Expert Sessions end to end: apply, approval, wallet credit, a call billed by the minute, payout."""
 
+import csv
+import io
+import time
+
+import httpx
 import psycopg
 import pytest
 
 from conviya.experts import share_of
 from test_admin import client
+from test_foundation import mailbox
 from test_moderation import adult, console_client, local_database, make_staff
 
 
@@ -127,3 +133,74 @@ def test_wallet_top_ups_only_come_in_the_offered_amounts(amount):
         assert site.post("wallet/topup", json={"amount_inr": 100}).status_code == 503
     finally:
         site.close()
+
+
+def mail_to(address, subject_part):
+    """The text of the newest email to `address` whose subject contains `subject_part`, waiting briefly."""
+    for _ in range(40):
+        found = httpx.get(mailbox + "/api/v1/search", params={"query": f"to:{address}"}).raise_for_status().json()
+        for message in found["messages"]:
+            if subject_part in message["Subject"]:
+                return httpx.get(mailbox + "/api/v1/message/" + message["ID"]).raise_for_status().json()["Text"]
+        time.sleep(0.25)
+    raise AssertionError(f"Expected an email about {subject_part!r} to {address}")
+
+
+def test_clients_hear_when_an_expert_is_online_and_experts_ask_to_be_paid(console):
+    database = local_database()
+    expert_site, caller, admin_site = client(), client(), client()
+    try:
+        expert, person, boss = adult(expert_site), adult(caller), adult(admin_site)
+        make_staff(database, boss["id"], "admin")
+        admin = console_client(boss)
+        expert_id = expert_site.post("experts/me", json=APPLICATION).json()["id"]
+
+        # Alerts are only for approved experts, and the expert hears about the decision.
+        assert caller.post(f"experts/{expert_id}/alert", json={"on": True}).status_code == 404
+        admin.post(f"admin/experts/{expert_id}/review", json={"decision": "approve"})
+        assert "Go online" in mail_to(expert["email"], "approved")
+
+        # An offline expert: the client asks to be told, once.
+        assert client().get(f"experts/{expert_id}/alert").status_code == 401
+        assert caller.get(f"experts/{expert_id}/alert").json() == {"on": False}
+        assert caller.post(f"experts/{expert_id}/alert", json={"on": True}).json() == {"on": True}
+        assert caller.post(f"experts/{expert_id}/alert", json={"on": True}).json() == {"on": True}
+        assert caller.get(f"experts/{expert_id}/alert").json() == {"on": True}
+        expert_site.post("experts/me/availability", json={"available": True})
+        assert f"/experts/{expert_id}" in mail_to(person["email"], "is online now")
+        assert caller.get(f"experts/{expert_id}/alert").json() == {"on": False}
+
+        # Payouts: nothing to ask for until ₹100 is owed.
+        assert expert_site.post("experts/me/payout-request", json={}).status_code == 409
+        admin.post(f"admin/users/{person['id']}/wallet", json={"amount_inr": 200, "note": "Launch credit"})
+        call = caller.post(f"experts/{expert_id}/call", json={}).json()
+        expert_site.post(f"expert-calls/{call['id']}/accept", json={})
+        wind_back(database, call["id"], 14 * 60 + 30)
+        caller.post(f"expert-calls/{call['id']}/end", json={})
+        me = expert_site.get("experts/me").json()["profile"]
+        assert me["owed_inr"] == 120 and me["payout_requested_at"] is None
+        asked = expert_site.post("experts/me/payout-request", json={}).json()
+        assert asked["payout_requested_at"]
+        listed = {item["id"]: item for item in admin.get("admin/experts").json()["experts"]}
+        assert listed[expert_id]["payout_requested_at"]
+        assert admin.get("admin/experts").json()["summary"]["payout_requests"] >= 1
+
+        # Paying clears the request, emails the expert and shows in their payout list.
+        admin.post(f"admin/experts/{expert_id}/payout", json={"amount_inr": 120, "reference": "UPI 998877"})
+        assert expert_site.get("experts/me").json()["profile"]["payout_requested_at"] is None
+        assert "UPI 998877" in mail_to(expert["email"], "paid you")
+        assert expert_site.get("experts/me/payouts").json()[0]["amount_inr"] == 120
+        assert caller.get("experts/me/payouts").json() == []
+
+        # The statement lists the call and the payout.
+        assert caller.get("experts/me/statement").status_code == 404
+        sheet = expert_site.get("experts/me/statement")
+        assert sheet.headers["content-type"].startswith("text/csv")
+        assert "attachment" in sheet.headers["content-disposition"]
+        rows = list(csv.reader(io.StringIO(sheet.text.lstrip("﻿"))))
+        assert rows[0][1] == "Type"
+        kinds = [(row[1], row[3], row[7], row[8]) for row in rows[1:] if row and row[1] in ("Call", "Payout")]
+        assert kinds == [("Call", "15", "120.00", ""), ("Payout", "", "", "120.00")]
+    finally:
+        for person_client in (expert_site, caller, admin_site):
+            person_client.close()

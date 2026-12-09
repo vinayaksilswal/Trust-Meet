@@ -474,11 +474,11 @@ function expertsTab(panel) {
         stat("Waiting for review", number.format(s.pending), `${number.format(s.approved)} approved`, s.pending > 0),
         stat("Calls open now", number.format(s.open_calls)),
         stat("Call revenue", rupees2.format(s.call_revenue_inr), `${number.format(s.minutes)} minutes · Trust Meet kept ${rupees2.format(s.platform_fee_inr)}`),
-        stat("Owed to experts", rupees2.format(s.owed_inr), "Pay by UPI, then record it below", s.owed_inr > 0),
+        stat("Owed to experts", rupees2.format(s.owed_inr), s.payout_requests ? `${number.format(s.payout_requests)} asked to be paid` : "Pay by UPI, then record it below", s.payout_requests > 0),
         stat("Wallet top-ups", rupees2.format(s.topups_inr), "All paid top-ups"));
       const rows = d.experts.map(item => {
         const note = h("input", { maxLength: 400, placeholder: "Note (shown to the expert if rejected)", "aria-label": `Review note for ${item.name}` });
-        const amount = h("input", { type: "number", min: "1", step: "1", placeholder: "₹", "aria-label": `Payout amount for ${item.name}`, class: "shrink" });
+        const amount = h("input", { type: "number", min: "1", step: "1", placeholder: "₹", value: item.payout_requested_at ? String(Math.floor(item.owed_inr)) : "", "aria-label": `Payout amount for ${item.name}`, class: "shrink" });
         const reference = h("input", { maxLength: 80, placeholder: "UPI reference", "aria-label": `Payout reference for ${item.name}` });
         const error = h("div", { "aria-live": "polite" });
         const act = async (path, body, button) => {
@@ -492,7 +492,7 @@ function expertsTab(panel) {
             h("div", {}, h("h3", {}, item.name), h("p", { class: "muted" }, `${item.headline} · ${item.category_label} · ${item.email}`)),
             h("div", { class: "tags" },
               tag({ pending: "Waiting for review", approved: "Approved", rejected: "Rejected", suspended: "Suspended" }[item.status], { approved: "ok", pending: "plus", rejected: "bad", suspended: "bad" }[item.status]),
-              item.online && tag("Online", "ok"), item.reports > 0 && tag(`${item.reports} report${item.reports === 1 ? "" : "s"}`, "bad"))),
+              item.online && tag("Online", "ok"), item.payout_requested_at && tag(`Payout asked ${date(item.payout_requested_at)}`, "plus"), item.reports > 0 && tag(`${item.reports} report${item.reports === 1 ? "" : "s"}`, "bad"))),
           h("dl", { class: "facts" }, [["Rate", `${rupees.format(item.rate_inr)}/min`], ["Experience", `${item.experience_years} years`],
             ["Languages", item.languages.join(", ")], ["Applied", date(item.created_at)], ["Minutes taken", number.format(item.minutes_total)],
             ["Rating", item.rating ? `${item.rating} ★ (${item.ratings})` : "—"], ["Earned", rupees2.format(item.earned_inr)],

@@ -1,9 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { expert, expertCall, expertDirectory, expertStudio, ownExpert, type Expert, type ExpertCall } from "@conviya/contracts";
+import { expert, expertAlert, expertCall, expertDirectory, expertPayouts, expertStudio, ownExpert, type Expert, type ExpertCall } from "@conviya/contracts";
 import { Field, Notice } from "@conviya/ui";
-import { ArrowLeft, BadgeCheck, Clock, Copy, Languages, MessageCircle, Phone, PhoneOff, Share2, Star, Wallet as WalletIcon } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Bell, BellOff, Clock, Copy, Download, Languages, MessageCircle, Phone, PhoneOff, Share2, Star, Wallet as WalletIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -70,6 +70,24 @@ export function ExpertDirectory() {
   </section>;
 }
 
+function OnlineAlert({ id, name }: { id: string; name: string }) {
+  const client = useQueryClient();
+  const alert = useQuery({ queryKey: ["expert-alert", id], queryFn: ({ signal }) => api(`/experts/${id}/alert`, expertAlert, undefined, signal) });
+  const change = useMutation({
+    mutationFn: (on: boolean) => api(`/experts/${id}/alert`, expertAlert, { on }),
+    onSuccess: value => { client.setQueryData(["expert-alert", id], value); if (value.on) track("Lead", { content_name: "Expert online alert" }); },
+  });
+  if (!alert.data) return null;
+  return <div className="online-alert">
+    {alert.data.on ? <>
+      <p><Bell size={16} /> We will email you once when {name} goes online.</p>
+      <button className="button button-ghost button-small" disabled={change.isPending} onClick={() => change.mutate(false)}><BellOff size={15} /> Cancel</button>
+    </> : <button className="button button-outline" disabled={change.isPending} onClick={() => change.mutate(true)}>
+      <Bell size={16} /> Email me when {name} is online</button>}
+    {change.isError && <Notice error>{errorMessage(change.error)}</Notice>}
+  </div>;
+}
+
 export function ExpertProfile({ id }: { id: string }) {
   const router = useRouter();
   const account = useAccount();
@@ -111,6 +129,7 @@ export function ExpertProfile({ id }: { id: string }) {
         {balance.data && <span className="muted">Balance {inr(funds)} · about {Math.floor(funds / item.rate_inr)} minutes</span>}
       </div>}
     {start.isError && <Notice error>{errorMessage(start.error)}</Notice>}
+    {!item.online && signedIn && account.data!.eligible && <OnlineAlert id={id} name={item.name} />}
     {!item.online && <p className="pass-note">Experts go online when they are free to take calls. This page updates by itself.</p>}
     <h2>About</h2>
     <p className="prewrap">{item.bio}</p>
@@ -307,6 +326,14 @@ export function ExpertStudio() {
     mutationFn: (available: boolean) => api("/experts/me/availability", ownExpert, { available }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["expert-studio"] }),
   });
+  const payouts = useQuery({
+    queryKey: ["expert-payouts"], enabled: studio.data?.profile?.status === "approved",
+    queryFn: ({ signal }) => api("/experts/me/payouts", expertPayouts, undefined, signal),
+  });
+  const askPayout = useMutation({
+    mutationFn: () => api("/experts/me/payout-request", ownExpert, {}),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["expert-studio"] }),
+  });
   const answer = useMutation({
     mutationFn: ({ id, verb }: { id: string; verb: "accept" | "decline" }) => api(`/expert-calls/${id}/${verb}`, expertCall, {}),
     onSuccess: call => { if (call.state === "active") router.push("/experts/call/" + call.id); else void studio.refetch(); },
@@ -382,15 +409,24 @@ export function ExpertStudio() {
     <div className="stat-tiles">
       <div><span>Your rate</span><strong>{inr(profile.rate_inr)}/min</strong><small>You earn {inr(share)}/min</small></div>
       <div><span>Earned</span><strong>{inr(profile.earned_inr)}</strong><small>{profile.minutes_total} minutes</small></div>
-      <div><span>To be paid</span><strong>{inr(profile.owed_inr)}</strong><small>Paid out {inr(profile.paid_out_inr)} to {profile.payout_upi}</small></div>
+      <div><span>To be paid</span><strong>{inr(profile.owed_inr)}</strong><small>Paid out {inr(profile.paid_out_inr)} to {profile.payout_upi}</small>
+        {profile.payout_requested_at ? <small className="wallet-in">Payout asked on {new Date(profile.payout_requested_at).toLocaleDateString("en-IN", { dateStyle: "medium" })}</small> :
+          profile.owed_inr >= profile.min_payout_inr && <button className="button button-primary button-small" disabled={askPayout.isPending}
+            onClick={() => askPayout.mutate()}>Ask for payout</button>}</div>
       <div><span>Rating</span><strong>{profile.rating ? `${profile.rating.toFixed(1)} ★` : "—"}</strong><small>{profile.ratings} ratings</small></div>
     </div>
     <ShareKit id={profile.id} name={profile.name} headline={profile.headline} rate={profile.rate_inr} />
-    <p className="pass-note">Earnings are paid to your UPI ID every week. Payment, video and support costs are covered by Trust Meet’s {data.fee_percent}% share.</p>
+    {askPayout.isError && <Notice error>{errorMessage(askPayout.error)}</Notice>}
+    <p className="pass-note">Earnings are paid to your UPI ID every week, or within 2 working days when you ask for a payout (from {inr(profile.min_payout_inr)}). Payment, video and support costs are covered by Trust Meet’s {data.fee_percent}% share.</p>
     <div className="action-row">
       <Link className="button button-outline" href={"/experts/" + profile.id}>See your public profile</Link>
       <button className="button button-ghost" onClick={() => setEditing(true)}>Edit profile or rate</button>
     </div>
+    <div className="section-row"><h2>Payouts</h2>
+      <a className="button button-outline button-small" href="/api/experts/me/statement" download><Download size={15} /> Earnings statement (CSV)</a></div>
+    {payouts.data?.length ? <ul className="wallet-history">{payouts.data.map(item => <li key={item.created_at}>
+      <span><strong>Paid to {profile.payout_upi}</strong><small>{new Date(item.created_at).toLocaleDateString("en-IN", { dateStyle: "medium" })} · Ref {item.reference}</small></span>
+      <span>{inr(item.amount_inr)}</span></li>)}</ul> : <p className="muted">No payouts yet.</p>}
     <h2>Recent calls</h2>
     {history.data?.length ? <ul className="wallet-history">{history.data.filter(call => call.role === "expert").map(call => <li key={call.id}>
       <span><strong>{call.partner}</strong><small>{new Date(call.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} · {call.state === "ended" ? `${call.minutes} min` : call.state}</small></span>

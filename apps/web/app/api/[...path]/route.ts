@@ -9,7 +9,7 @@ const maxBodyBytes = 16_384;
 // Razorpay webhook payloads are larger than browser requests and carry their own signature.
 const webhookBodyBytes = 262_144;
 const webhookHeaders = ["x-razorpay-signature", "x-razorpay-event-id"];
-const responseHeaders = ["content-type", "retry-after", "www-authenticate"];
+const responseHeaders = ["content-disposition", "content-type", "retry-after", "www-authenticate"];
 
 function failure(status: number, detail: string) {
   return Response.json({ detail }, { status, headers: { "Cache-Control": "no-store" } });

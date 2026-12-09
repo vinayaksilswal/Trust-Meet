@@ -87,7 +87,10 @@ export const ownExpert = expert.extend({
   status: z.enum(["pending", "approved", "rejected", "suspended"]), review_note: z.string(),
   qualifications: z.string(), payout_upi: z.string(), available: z.boolean(),
   earned_inr: z.number(), paid_out_inr: z.number(), owed_inr: z.number(),
+  payout_requested_at: z.string().nullable(), min_payout_inr: z.number(),
 });
+export const expertPayouts = z.array(z.object({ amount_inr: z.number(), reference: z.string(), created_at: z.string() }));
+export const expertAlert = z.object({ on: z.boolean() });
 export const expertStudio = z.object({
   profile: ownExpert.nullable(), incoming: expertCall.nullable(), fee_percent: z.number().int(),
   rate_range_inr: z.tuple([z.number().int(), z.number().int()]), categories: z.array(categoryOption),
