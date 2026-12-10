@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager, suppress
 from hmac import compare_digest
 from ipaddress import ip_address
 import logging
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -16,7 +17,8 @@ from redis.exceptions import RedisError
 from . import (billing, communities, conversations, experts, presence, profile, eligibility, identity, matchmaking,
                realtimekit, referrals, rooms, site, wallet)
 from .config import settings
-from .maintenance import maintain
+from .maintenance import maintain, maintain_once
+from .migrate import upgrade_to_head
 from .runtime import cache, database_sqlstate, engine, require_maintenance
 
 
@@ -38,6 +40,36 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Trust Meet API", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None)
+schema = {"checked": False, "lock": asyncio.Lock()}
+
+
+async def schema_up_to_date():
+    """Bring the database schema to head once per process, before its first request.
+
+    The dedicated worker also does this, but it may not be running (a stopped daemon would
+    otherwise leave new code reading columns that do not exist yet). An advisory lock in
+    upgrade_to_head lets only one instance migrate at a time; at head it is a quick no-op.
+    """
+    if schema["checked"] or os.getenv("TRUST_MEET_SKIP_MIGRATE") == "1":
+        return
+    async with schema["lock"]:
+        if schema["checked"]:
+            return
+        try:
+            await asyncio.to_thread(upgrade_to_head)
+            schema["checked"] = True
+        except Exception as err:
+            logger.error("Database migration before first request failed (%s)", type(err).__name__)
+
+
+# Declared before the proxy check below, so it runs after it: only trusted requests trigger work.
+@app.middleware("http")
+async def keep_up(request: Request, call_next):
+    """On the hosted API (no in-process worker), migrate once and run maintenance as requests arrive."""
+    if getattr(app.state, "dedicated_worker", False) and request.url.path != "/health":
+        await schema_up_to_date()
+        await maintain_once()
+    return await call_next(request)
 
 
 @app.middleware("http")

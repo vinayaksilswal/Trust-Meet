@@ -3,6 +3,7 @@ from datetime import timedelta
 import logging
 from time import monotonic
 
+from redis.exceptions import RedisError
 from sqlalchemy import delete, func, select, update
 
 from . import experts
@@ -16,6 +17,9 @@ from .runtime import MAINTENANCE_KEY, Sessions, cache, database_sqlstate, engine
 
 
 logger = logging.getLogger(__name__)
+# Request-driven maintenance runs at most once per this many seconds across all API instances.
+SWEEP_EVERY = 4
+SWEEP_KEY = "conviya:maintenance:sweep"
 
 
 async def maintain():
@@ -100,6 +104,30 @@ async def sweep():
             else:
                 member.media_retry_at = now() + timedelta(seconds=15)
         await db.commit()
+
+
+async def maintain_once() -> bool:
+    """One maintenance pass, if no instance has run one in the last SWEEP_EVERY seconds.
+
+    The hosted API calls this on incoming requests, so maintenance keeps going without the
+    dedicated worker (for example when the host's daemon quota runs out). It is safe alongside
+    the worker: every sweep step locks what it changes and skips rows another sweep holds.
+    Never raises; returns whether a pass ran.
+    """
+    try:
+        if not await cache.set(SWEEP_KEY, "1", nx=True, ex=SWEEP_EVERY):
+            return False
+    except RedisError:
+        return False
+    try:
+        await sweep()
+        await sweep_experts()
+        if settings.public_conversations:
+            await cache.set(MAINTENANCE_KEY, "1", ex=90)
+        return True
+    except Exception as err:
+        logger.error("Request-driven maintenance failed (%s, SQLSTATE %s)", type(err).__name__, database_sqlstate(err))
+        return False
 
 
 async def sweep_experts():
