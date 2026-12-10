@@ -61,6 +61,7 @@ export function ExpertDirectory() {
         <p>{item.headline}</p>
         <div className="expert-meta"><Status item={item} /><Rating value={item.rating} count={item.ratings} /></div>
         <div className="expert-meta"><span><Languages size={14} /> {item.languages.join(", ")}</span><strong>{inr(item.rate_inr)}/min</strong></div>
+        {!item.online && item.usual_hours && <small className="muted"><Clock size={13} /> Usually online {item.usual_hours}</small>}
       </Link></li>)}
     </ul> : <div className="empty-state">
       <p><strong>{category ? "No experts in this category yet." : "Our first experts are being reviewed now."}</strong></p>
@@ -130,7 +131,7 @@ export function ExpertProfile({ id }: { id: string }) {
       </div>}
     {start.isError && <Notice error>{errorMessage(start.error)}</Notice>}
     {!item.online && signedIn && account.data!.eligible && <OnlineAlert id={id} name={item.name} />}
-    {!item.online && <p className="pass-note">Experts go online when they are free to take calls. This page updates by itself.</p>}
+    {!item.online && <p className="pass-note">{item.usual_hours ? <><strong>Usually online {item.usual_hours}.</strong> </> : null}Experts go online when they are free to take calls. This page updates by itself.</p>}
     <h2>About</h2>
     <p className="prewrap">{item.bio}</p>
     <p><Languages size={15} /> Speaks {item.languages.join(", ")}</p>
@@ -276,7 +277,8 @@ function Application({ studio, onSaved }: { studio: z.infer<typeof expertStudio>
       name: form.get("name"), headline: form.get("headline"), category: form.get("category"), bio: form.get("bio"),
       languages: String(form.get("languages")).split(",").map(item => item.trim()).filter(Boolean),
       experience_years: Number(form.get("experience_years")), qualifications: form.get("qualifications"),
-      payout_upi: form.get("payout_upi"), rate_inr: Number(form.get("rate_inr")), agree: form.get("agree") === "on",
+      payout_upi: form.get("payout_upi"), rate_inr: Number(form.get("rate_inr")), usual_hours: String(form.get("usual_hours") ?? "").trim(),
+      agree: form.get("agree") === "on",
     }),
     onSuccess: saved => {
       if (!current) track("SubmitApplication", { content_name: "Expert application" }, "expert-" + saved.id);
@@ -285,7 +287,7 @@ function Application({ studio, onSaved }: { studio: z.infer<typeof expertStudio>
   });
   const [low, high] = studio.rate_range_inr;
   const share = rate - (rate * studio.fee_percent) / 100;
-  const error = save.error instanceof ApiError && save.error.status === 422 ? "Check the fields: a short bio needs at least 80 characters, and the UPI ID looks like name@bank." : save.isError ? errorMessage(save.error) : "";
+  const error = save.error instanceof ApiError && save.error.status === 422 ? "Check the fields: a short bio needs at least 80 characters, the UPI ID looks like name@bank, and usual hours use only letters, numbers and simple punctuation." : save.isError ? errorMessage(save.error) : "";
   return <form className="form-stack expert-form" onSubmit={event => { event.preventDefault(); save.mutate(new FormData(event.currentTarget)); }}>
     <Field label="Name people will see" name="name" defaultValue={current?.name} minLength={2} maxLength={60} required />
     <Field label="Headline" name="headline" defaultValue={current?.headline} placeholder="e.g. Career coach for software engineers" minLength={8} maxLength={80} required />
@@ -301,10 +303,12 @@ function Application({ studio, onSaved }: { studio: z.infer<typeof expertStudio>
     <Field label="UPI ID for payouts (seen only by our team)" name="payout_upi" defaultValue={current?.payout_upi} placeholder="name@bank" required />
     <label className="field">Your rate per minute (₹{low} to ₹{high})
       <input name="rate_inr" type="number" min={low} max={high} step={1} value={rate} onChange={event => setRate(Number(event.target.value))} required /></label>
+    <Field label="When are you usually online? (optional)" name="usual_hours" defaultValue={current?.usual_hours} maxLength={60}
+      placeholder="e.g. Mon-Fri 8-10 pm, Sat mornings" />
     <p className="rate-note">At {inr(rate)}/min you earn <strong>{inr(share)}</strong> a minute ({inr(share * 30)} for a 30-minute call). Trust Meet keeps {studio.fee_percent}% for payments, video and support.</p>
     <label className="check"><input type="checkbox" name="agree" required /> I hold the qualifications I listed. I give general guidance, not emergency services, and I agree to the <Link href="/terms">terms</Link> and to Trust Meet keeping {studio.fee_percent}% of each paid minute.</label>
     <button className="button button-primary" disabled={save.isPending}>{save.isPending ? "Saving…" : current ? "Save changes" : "Submit application"}</button>
-    {current?.status === "approved" && <p className="pass-note">Changing anything other than your rate sends your profile back for a quick review.</p>}
+    {current?.status === "approved" && <p className="pass-note">Changing anything other than your rate or usual hours sends your profile back for a quick review.</p>}
     {error && <Notice error>{error}</Notice>}
   </form>;
 }

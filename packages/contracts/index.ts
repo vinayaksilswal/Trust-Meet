@@ -66,7 +66,7 @@ export const expertCategory = z.enum(["wellness", "health", "career", "fitness",
 export const expert = z.object({
   id: z.uuid(), name: z.string(), headline: z.string(), category: expertCategory, category_label: z.string(),
   bio: z.string(), languages: z.array(z.string()), experience_years: z.number().int(), rate_inr: z.number(),
-  online: z.boolean(), busy: z.boolean(), minutes_total: z.number().int(),
+  online: z.boolean(), busy: z.boolean(), minutes_total: z.number().int(), usual_hours: z.string(),
   rating: z.number().nullable(), ratings: z.number().int(),
 });
 export type Expert = z.infer<typeof expert>;

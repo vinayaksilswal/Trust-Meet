@@ -201,6 +201,12 @@ def test_clients_hear_when_an_expert_is_online_and_experts_ask_to_be_paid(consol
         assert rows[0][1] == "Type"
         kinds = [(row[1], row[3], row[7], row[8]) for row in rows[1:] if row and row[1] in ("Call", "Payout")]
         assert kinds == [("Call", "15", "120.00", ""), ("Payout", "", "", "120.00")]
+
+        # Usual hours show to clients, and changing them does not send the profile back to review.
+        assert expert_site.post("experts/me", json=APPLICATION | {"usual_hours": "<b>late</b>"}).status_code == 422
+        hours = expert_site.post("experts/me", json=APPLICATION | {"usual_hours": "Mon-Fri 8-10 pm"}).json()
+        assert hours["status"] == "approved" and hours["usual_hours"] == "Mon-Fri 8-10 pm"
+        assert caller.get(f"experts/{expert_id}").json()["usual_hours"] == "Mon-Fri 8-10 pm"
     finally:
         for person_client in (expert_site, caller, admin_site):
             person_client.close()

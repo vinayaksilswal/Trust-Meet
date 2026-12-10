@@ -58,6 +58,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 Text = lambda low, high: Annotated[str, StringConstraints(strip_whitespace=True, min_length=low, max_length=high)]  # noqa: E731
 Language = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=20)]
+Hours = Annotated[str, StringConstraints(strip_whitespace=True, max_length=60, pattern=r"^[A-Za-z0-9 :,.&/()+\-–]*$")]
 Upi = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9.\-_]{2,64}@[A-Za-z]{2,32}$")]
 
 
@@ -71,6 +72,7 @@ class Application(BaseModel):
     qualifications: Text(10, 1000)
     payout_upi: Upi
     rate_inr: int = Field(ge=MIN_RATE_INR, le=MAX_RATE_INR)
+    usual_hours: Hours = ""
     agree: Literal[True]
 
 
@@ -108,7 +110,7 @@ def public(profile: ExpertProfile, busy: bool, stats: tuple[float | None, int] =
         "category_label": CATEGORIES.get(profile.category, profile.category), "bio": profile.bio,
         "languages": profile.languages, "experience_years": profile.experience_years,
         "rate_inr": rupees(profile.rate_paise), "online": online(profile, busy), "busy": busy,
-        "minutes_total": profile.minutes_total,
+        "minutes_total": profile.minutes_total, "usual_hours": profile.usual_hours,
         "rating": round(rating, 1) if rating else None, "ratings": ratings,
     }
 
@@ -185,13 +187,13 @@ async def my_profile(user: CurrentUser, db: Db):
 
 @router.post("/me")
 async def apply(payload: Application, request: Request, user: EligibleUser, db: Db):
-    """Apply, or update an application or profile. Only the rate and availability skip review."""
+    """Apply, or update an application or profile. Only the rate, usual hours and availability skip review."""
     require_experts()
     await throttle("experts:apply", str(user.id), 20, 3600)
     profile = await db.scalar(select(ExpertProfile).where(ExpertProfile.user_id == user.id).with_for_update())
     if profile and profile.status == "suspended":
         raise HTTPException(403, "This expert profile is suspended. Contact support.")
-    values = payload.model_dump(exclude={"agree", "rate_inr"})
+    values = payload.model_dump(exclude={"agree", "rate_inr", "usual_hours"})
     values["languages"] = list(dict.fromkeys(language.title() for language in payload.languages))
     if profile:
         reviewed = {key: getattr(profile, key) for key in values}
@@ -201,9 +203,11 @@ async def apply(payload: Application, request: Request, user: EligibleUser, db: 
         if profile.status == "rejected" or reviewed != values:
             profile.status, profile.available = "pending", False
         profile.rate_paise = payload.rate_inr * 100
+        profile.usual_hours = payload.usual_hours
         profile.updated_at = now()
     else:
-        profile = ExpertProfile(user_id=user.id, rate_paise=payload.rate_inr * 100, status="pending", **values)
+        profile = ExpertProfile(user_id=user.id, rate_paise=payload.rate_inr * 100, usual_hours=payload.usual_hours,
+                                status="pending", **values)
         db.add(profile)
         await db.commit()
         await meta.send(request, "SubmitApplication", f"expert-{profile.id}", user, content="Expert application")

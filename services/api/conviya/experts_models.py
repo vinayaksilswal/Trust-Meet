@@ -75,6 +75,8 @@ class ExpertProfile(Base):
     qualifications: Mapped[str] = mapped_column(sa.Text)
     payout_upi: Mapped[str] = mapped_column(sa.String(100))
     rate_paise: Mapped[int]
+    # When the expert is usually free, in their words, e.g. "Mon-Fri 8-10 pm".
+    usual_hours: Mapped[str] = mapped_column(sa.String(60), server_default="")
     status: Mapped[str] = mapped_column(sa.String(10), server_default="pending", index=True)
     review_note: Mapped[str] = mapped_column(sa.String(500), server_default="")
     reviewed_at: Mapped[datetime | None]
